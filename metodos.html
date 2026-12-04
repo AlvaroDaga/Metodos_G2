@@ -1,466 +1,1666 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="h-full">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Análisis Numérico - Métodos Selección Manual</title>
-    <!-- Tailwind CSS CDN -->
+    <title>Cálculo de Métodos Numéricos</title>
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Math.js for mathematical operations -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
-    <!-- Chart.js for simple static plotting -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'Fira Code', 'monospace']
+                    }
+                }
+            }
+        };
+    </script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Math.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.11.0/math.min.js"></script>
+    <!-- Plotly.js -->
+    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
     <style>
-        body { font-family: system-ui, -apple-system, sans-serif; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
     </style>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen p-4 md:p-8">
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
 
-    <div class="max-w-4xl mx-auto space-y-6">
-        
-        <!-- Header -->
-        <header class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 text-center">
-            <h1 class="text-2xl font-bold text-slate-800">Calculadora de Métodos Numéricos</h1>
-            <p class="text-sm text-slate-500 mt-1">Interpolación y Aproximación de Raíces</p>
-        </header>
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
-        <!-- Main Form Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Category Tabs -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 bg-white p-2 rounded-2xl shadow-sm border border-slate-200">
+            <button data-cat="interpolation" class="cat-tab active flex items-center justify-center py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition">
+                Interpolación
+            </button>
+            <button data-cat="roots" class="cat-tab flex items-center justify-center py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition">
+                Raíces
+            </button>
+            <button data-cat="differentiation" class="cat-tab flex items-center justify-center py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition">
+                Derivación
+            </button>
+            <button data-cat="integration" class="cat-tab flex items-center justify-center py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition">
+                Integración
+            </button>
+            <button data-cat="ode" class="cat-tab col-span-2 sm:col-span-1 flex items-center justify-center py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition">
+                EDOs (1er Orden)
+            </button>
+        </div>
 
-            <!-- Configuration & Selector -->
-            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-                <h2 class="text-lg font-semibold text-slate-700">1. Selección de Método</h2>
-                
-                <div>
-                    <label class="block text-xs font-medium text-slate-500 uppercase mb-1">Categoría</label>
-                    <select id="categorySelect" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-                        <option value="interpolation">Interpolación</option>
-                        <option value="roots">Aproximación de Raíces</option>
-                    </select>
-                </div>
+        <!-- Alert Banner -->
+        <div id="errorBanner" class="hidden p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start justify-between gap-3">
+            <div id="errorText" class="flex-1 font-medium"></div>
+            <button onclick="hideError()" class="text-rose-500 hover:text-rose-700 font-semibold text-xs px-2 py-0.5 rounded-lg">
+                Cerrar
+            </button>
+        </div>
 
-                <div>
-                    <label class="block text-xs font-medium text-slate-500 uppercase mb-1">Método</label>
-                    <select id="methodSelect" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-                        <!-- Dynamic Options -->
-                    </select>
-                </div>
+        <!-- Workspace Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-                <!-- Root Finding Inputs (Hidden by default for interpolation) -->
-                <div id="rootsInputContainer" class="hidden space-y-3 pt-2 border-t border-slate-100">
+            <!-- Left Column: Configuration & Data Input (5 cols) -->
+            <div class="lg:col-span-5 space-y-6">
+
+                <!-- Method Card -->
+                <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 class="text-base font-bold text-slate-800">
+                            Configuración del Método
+                        </h2>
+                        <span id="categoryBadge" class="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                            Interpolación
+                        </span>
+                    </div>
+
                     <div>
-                        <label class="block text-xs font-medium text-slate-500 uppercase mb-1">Función f(x)</label>
-                        <input type="text" id="fxInput" value="x^3 - x - 2" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm">
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1.5">Seleccionar Método</label>
+                        <select id="methodSelect" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm font-medium text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none transition">
+                        </select>
                     </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label id="lblX0" class="block text-xs font-medium text-slate-500 mb-1">x0 / Lim A</label>
-                            <input type="number" id="x0Input" value="1" step="any" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm">
-                        </div>
-                        <div id="wrapperX1">
-                            <label id="lblX1" class="block text-xs font-medium text-slate-500 mb-1">x1 / Lim B</label>
-                            <input type="number" id="x1Input" value="2" step="any" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm">
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label class="block text-xs font-medium text-slate-500 mb-1">Tolerancia</label>
-                            <input type="number" id="tolInput" value="0.0001" step="any" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-slate-500 mb-1">Max Iter</label>
-                            <input type="number" id="maxIterInput" value="50" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm">
-                        </div>
-                    </div>
-                </div>
 
-                <button id="calcBtn" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow transition">
-                    Calcular
-                </button>
-            </div>
+                    <!-- Source Mode Toggle (for Differentiation and Integration) -->
+                    <div id="sourceModeContainer" class="hidden">
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1.5">Fuente de Datos</label>
+                        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                            <button type="button" data-mode="function" class="mode-btn py-1.5 px-3 rounded-lg text-xs font-semibold transition">
+                                Función f(x)
+                            </button>
+                            <button type="button" data-mode="table" class="mode-btn py-1.5 px-3 rounded-lg text-xs font-semibold transition">
+                                Tabla Discreta (x, y)
+                            </button>
+                        </div>
+                    </div>
 
-            <!-- Interpolation Points Table -->
-            <div id="tableContainer" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-                <div class="flex justify-between items-center">
-                    <h2 class="text-lg font-semibold text-slate-700">2. Tabla de Datos (x, y)</h2>
-                    <button id="addRowBtn" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg transition">
-                        + Fila
+                    <!-- Dynamic Parameters Container -->
+                    <div id="paramsContainer" class="space-y-3 pt-1">
+                    </div>
+
+                    <button id="calculateBtn" class="w-full py-3 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center">
+                        Ejecutar Cálculo
                     </button>
                 </div>
 
-                <div class="max-h-56 overflow-y-auto border border-slate-200 rounded-lg">
-                    <table class="w-full text-left text-sm">
-                        <thead class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
-                            <tr>
-                                <th class="p-2 text-center">#</th>
-                                <th class="p-2">X</th>
-                                <th class="p-2">Y</th>
-                                <th class="p-2 text-center">Acción</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tableBody" class="divide-y divide-slate-100">
-                            <!-- Dynamic Rows -->
-                        </tbody>
-                    </table>
+                <!-- Data Table Card (Shown for Interpolation or Table-based Diff/Int) -->
+                <div id="dataTableCard" class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <h2 class="text-base font-bold text-slate-800">
+                            Tabla de Datos (x, y)
+                        </h2>
+                        <div class="flex items-center gap-1.5">
+                            <button id="toggleCsvPasteBtn" type="button" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-2.5 py-1.5 rounded-lg transition">
+                                Pegar CSV
+                            </button>
+                            <button id="addRowBtn" type="button" class="text-xs bg-blue-50 hover:bg-blue-100 text-blue-600 font-semibold px-2.5 py-1.5 rounded-lg transition">
+                                + Punto
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Collapsible CSV Paste Area -->
+                    <div id="csvPasteArea" class="hidden space-y-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                        <label class="block text-xs font-semibold text-slate-700">
+                            Datos (x, y)
+                        </label>
+                        <textarea id="csvTextarea" rows="4" placeholder="0, 1&#10;1, 2.718&#10;2, 7.389&#10;3, 20.085" class="w-full font-mono text-xs bg-white border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                        <div class="flex justify-end gap-2">
+                            <button type="button" id="cancelCsvBtn" class="text-xs px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-200">Cerrar</button>
+                            <button type="button" id="importCsvBtn" class="text-xs px-3 py-1 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700">Cargar Puntos</button>
+                        </div>
+                    </div>
+
+                    <!-- Points Table -->
+                    <div class="max-h-64 overflow-y-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 text-slate-700 text-xs uppercase sticky top-0">
+                                <tr>
+                                    <th class="py-2 px-3 text-center w-12">i</th>
+                                    <th class="py-2 px-3">xᵢ</th>
+                                    <th class="py-2 px-3">yᵢ</th>
+                                    <th class="py-2 px-3 text-center w-16">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pointsTableBody" class="divide-y divide-slate-100">
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
+
+            </div>
+
+            <!-- Right Column: Results, Visual Plot & Step-by-Step Tables (7 cols) -->
+            <div class="lg:col-span-7 space-y-6">
+
+                <!-- Summary Result Card -->
+                <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 class="text-base font-bold text-slate-800">
+                            Resultados Principales
+                        </h2>
+                        <div class="flex items-center gap-2">
+                            <button id="exportCsvBtn" class="hidden items-center px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition">
+                                Exportar CSV
+                            </button>
+                            <button id="copyResultBtn" class="hidden text-xs font-medium text-slate-600 hover:text-blue-600 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 transition">
+                                Copiar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="summaryContainer" class="p-4 rounded-xl bg-slate-50 border border-slate-200 font-mono text-xs sm:text-sm overflow-x-auto leading-relaxed min-h-[3.5rem]">
+                    </div>
+                </div>
+
+                <!-- Interactive Plot Card -->
+                <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-base font-bold text-slate-800">
+                            Visualización Gráfica
+                        </h2>
+                    </div>
+                    <div id="plotContainer" class="w-full h-72 sm:h-80 rounded-xl overflow-hidden border border-slate-100 flex items-center justify-center bg-slate-50/50">
+                    </div>
+                </div>
+
+                <!-- Detailed Steps / Iterations Card -->
+                <div id="detailsCard" class="hidden bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 id="detailsTitle" class="text-base font-bold text-slate-800">
+                            <span>Desarrollo y Tabla de Iteraciones</span>
+                        </h2>
+                    </div>
+                    <div id="detailsContent" class="overflow-x-auto max-h-96">
+                    </div>
+                </div>
+
             </div>
 
         </div>
+    </main>
 
-        <!-- Output & Chart Box -->
-        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-6">
-            <div>
-                <h2 class="text-lg font-semibold text-slate-700 mb-2">Resultado</h2>
-                <div id="resultOutput" class="p-4 bg-slate-50 border border-slate-200 rounded-xl font-mono text-sm min-h-[50px] flex items-center">
-                    Selecciona los parámetros y presiona "Calcular".
-                </div>
-            </div>
-
-            <div>
-                <h2 class="text-lg font-semibold text-slate-700 mb-2">Gráfico</h2>
-                <div class="relative h-64 w-full">
-                    <canvas id="chartCanvas"></canvas>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-    <!-- Application Logic -->
+    <!-- Application Script -->
     <script>
-        // State
-        const points = [
-            { x: 0, y: 1 },
-            { x: 1, y: 3 },
-            { x: 2, y: 2 },
-            { x: 3, y: 5 }
-        ];
-
-        const methods = {
-            interpolation: [
-                { id: 'newton', name: 'Diferencias Divididas de Newton' },
-                { id: 'splines', name: 'Splines Cúbicos Naturales' }
+        // ==========================================
+        // 1. GLOBAL STATE & CONFIGURATION
+        // ==========================================
+        const state = {
+            category: 'interpolation',
+            method: 'newton',
+            sourceMode: 'function',
+            points: [
+                { x: 0, y: 1 },
+                { x: 1, y: 2.7183 },
+                { x: 2, y: 7.3891 },
+                { x: 3, y: 20.0855 }
             ],
-            roots: [
-                { id: 'bisection', name: 'Bisección' },
-                { id: 'newton_raphson', name: 'Newton-Raphson' },
-                { id: 'secant', name: 'Secante' }
-            ]
+            lastExportData: null,
+            lastPlotConfig: null
         };
 
-        // DOM elements
-        const categorySelect = document.getElementById('categorySelect');
+        const catalog = {
+            interpolation: {
+                label: 'Interpolación',
+                methods: [
+                    { id: 'newton', name: 'Diferencias Divididas de Newton' },
+                    { id: 'lagrange', name: 'Polinomio de Lagrange' },
+                    { id: 'vandermonde', name: 'Método Matricial (Vandermonde)' },
+                    { id: 'splines', name: 'Splines Cúbicos Naturales' }
+                ]
+            },
+            roots: {
+                label: 'Raíces',
+                methods: [
+                    { id: 'bisection', name: 'Método de Bisección' },
+                    { id: 'newton_raphson', name: 'Método de Newton-Raphson' },
+                    { id: 'secant', name: 'Método de la Secante' }
+                ]
+            },
+            differentiation: {
+                label: 'Derivación',
+                methods: [
+                    { id: 'diff_first', name: 'Primera Derivada f\'(x)' },
+                    { id: 'diff_second', name: 'Segunda Derivada f\'\'(x)' }
+                ]
+            },
+            integration: {
+                label: 'Integración',
+                methods: [
+                    { id: 'trapezoid', name: 'Regla del Trapecio (Simple / Compuesta)' },
+                    { id: 'simpson13', name: 'Regla de Simpson 1/3 (Simple / Compuesta)' },
+                    { id: 'simpson38', name: 'Regla de Simpson 3/8 (Simple / Compuesta)' }
+                ]
+            },
+            ode: {
+                label: 'EDOs 1er Orden',
+                methods: [
+                    { id: 'euler', name: 'Método de Euler (Explícito)' },
+                    { id: 'rk4', name: 'Runge-Kutta 4to Orden (RK4 Clásico)' }
+                ]
+            }
+        };
+
+        // ==========================================
+        // 2. UI & DYNAMIC FORM RENDERING
+        // ==========================================
         const methodSelect = document.getElementById('methodSelect');
-        const tableContainer = document.getElementById('tableContainer');
-        const rootsInputContainer = document.getElementById('rootsInputContainer');
-        const tableBody = document.getElementById('tableBody');
-        const addRowBtn = document.getElementById('addRowBtn');
-        const calcBtn = document.getElementById('calcBtn');
-        const resultOutput = document.getElementById('resultOutput');
-        const wrapperX1 = document.getElementById('wrapperX1');
-        const lblX0 = document.getElementById('lblX0');
+        const paramsContainer = document.getElementById('paramsContainer');
+        const sourceModeContainer = document.getElementById('sourceModeContainer');
+        const dataTableCard = document.getElementById('dataTableCard');
+        const categoryBadge = document.getElementById('categoryBadge');
 
-        let chartInstance = null;
+        function showError(msg) {
+            const banner = document.getElementById('errorBanner');
+            document.getElementById('errorText').textContent = msg;
+            banner.classList.remove('hidden');
+        }
 
-        // UI Handlers
-        function updateMethods() {
-            const cat = categorySelect.value;
+        function hideError() {
+            document.getElementById('errorBanner').classList.add('hidden');
+        }
+
+        function setCategory(cat) {
+            state.category = cat;
+            hideError();
+
+            document.querySelectorAll('.cat-tab').forEach(btn => {
+                if (btn.dataset.cat === cat) {
+                    btn.className = 'cat-tab active flex items-center justify-center py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 text-white shadow-sm transition';
+                } else {
+                    btn.className = 'cat-tab flex items-center justify-center py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 transition';
+                }
+            });
+
+            categoryBadge.textContent = catalog[cat].label;
+
             methodSelect.innerHTML = '';
-            methods[cat].forEach(m => {
+            catalog[cat].methods.forEach(m => {
                 const opt = document.createElement('option');
                 opt.value = m.id;
                 opt.textContent = m.name;
                 methodSelect.appendChild(opt);
             });
+            state.method = catalog[cat].methods[0].id;
+
+            if (cat === 'differentiation' || cat === 'integration') {
+                sourceModeContainer.classList.remove('hidden');
+                updateSourceModeButtons();
+            } else {
+                sourceModeContainer.classList.add('hidden');
+            }
+
+            updateTableVisibility();
+            renderParamsForm();
+        }
+
+        function updateSourceModeButtons() {
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                if (btn.dataset.mode === state.sourceMode) {
+                    btn.className = 'mode-btn py-1.5 px-3 rounded-lg text-xs font-semibold bg-white text-blue-600 shadow-sm transition';
+                } else {
+                    btn.className = 'mode-btn py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-700 hover:text-slate-900 transition';
+                }
+            });
+            updateTableVisibility();
+            renderParamsForm();
+        }
+
+        function updateTableVisibility() {
+            const needsTable = state.category === 'interpolation' ||
+                ((state.category === 'differentiation' || state.category === 'integration') && state.sourceMode === 'table');
+
+            if (needsTable) {
+                dataTableCard.classList.remove('hidden');
+                renderPointsTable();
+            } else {
+                dataTableCard.classList.add('hidden');
+            }
+        }
+
+        function renderParamsForm() {
+            const cat = state.category;
+            const method = state.method;
+            let html = '';
 
             if (cat === 'interpolation') {
-                tableContainer.classList.remove('hidden');
-                rootsInputContainer.classList.add('hidden');
-            } else {
-                tableContainer.classList.add('hidden');
-                rootsInputContainer.classList.remove('hidden');
-                updateRootInputs();
+                html = `
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Evaluar en x (Opcional)</label>
+                        <input type="number" id="evalXInput" value="1.5" step="any" placeholder="Ej: 1.5" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                `;
+            } else if (cat === 'roots') {
+                const isNewton = method === 'newton_raphson';
+                const isBisection = method === 'bisection';
+                html = `
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Función f(x)</label>
+                        <input type="text" id="fxInput" value="x^3 - x - 2" placeholder="Ej: cos(x) - x" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">${isBisection ? 'Límite Inferior (a)' : 'Valor Inicial (x₀)'}</label>
+                            <input type="number" id="x0Input" value="1" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>
+                        ${!isNewton ? `
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">${isBisection ? 'Límite Superior (b)' : 'Segundo Valor (x₁)'}</label>
+                            <input type="number" id="x1Input" value="2" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>` : ''}
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Tolerancia</label>
+                            <input type="number" id="tolInput" value="0.0001" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Máx. Iteraciones</label>
+                            <input type="number" id="maxIterInput" value="50" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>
+                    </div>
+                `;
+            } else if (cat === 'differentiation') {
+                if (state.sourceMode === 'function') {
+                    html = `
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Función f(x)</label>
+                            <input type="text" id="diffFxInput" value="sin(x) + x^2" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Punto x</label>
+                                <input type="number" id="diffXInput" value="1" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Paso h</label>
+                                <input type="number" id="diffHInput" value="0.05" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    const sorted = [...state.points].sort((a, b) => a.x - b.x);
+                    const opts = sorted.map((p, idx) => `<option value="${idx}">x[${idx}] = ${p.x} (y = ${p.y})</option>`).join('');
+                    html = `
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Punto de Evaluación</label>
+                            <select id="diffTableIdx" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                                ${opts}
+                            </select>
+                        </div>
+                    `;
+                }
+            } else if (cat === 'integration') {
+                if (state.sourceMode === 'function') {
+                    html = `
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Integrando f(x)</label>
+                            <input type="text" id="intFxInput" value="exp(-x^2)" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Límite a</label>
+                                <input type="number" id="intAInput" value="0" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Límite b</label>
+                                <input type="number" id="intBInput" value="1" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Subint. (n)</label>
+                                <input type="number" id="intNInput" value="${method === 'simpson38' ? 6 : 4}" min="1" step="1" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    html = '';
+                }
+            } else if (cat === 'ode') {
+                html = `
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">EDO: dy/dx = f(x, y)</label>
+                        <input type="text" id="odeFxyInput" value="x + y" placeholder="Ej: -2*x*y" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">x₀ (Inicial)</label>
+                            <input type="number" id="odeX0Input" value="0" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">y₀ = y(x₀)</label>
+                            <input type="number" id="odeY0Input" value="1" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">x_final</label>
+                            <input type="number" id="odeXfInput" value="1" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Tamaño de paso (h)</label>
+                            <input type="number" id="odeHInput" value="0.2" step="any" class="w-full font-mono bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm">
+                        </div>
+                    </div>
+                `;
             }
+
+            paramsContainer.innerHTML = html;
         }
 
-        function updateRootInputs() {
-            const method = methodSelect.value;
-            if (method === 'newton_raphson') {
-                wrapperX1.classList.add('hidden');
-                lblX0.textContent = 'x0 (Valor Inicial)';
-            } else {
-                wrapperX1.classList.remove('hidden');
-                lblX0.textContent = method === 'bisection' ? 'Lim A' : 'x0';
-            }
-        }
-
-        function renderTable() {
-            tableBody.innerHTML = '';
-            points.forEach((pt, index) => {
+        // ==========================================
+        // 3. POINTS TABLE & CSV IMPORT/EXPORT
+        // ==========================================
+        function renderPointsTable() {
+            const tbody = document.getElementById('pointsTableBody');
+            tbody.innerHTML = '';
+            state.points.forEach((pt, idx) => {
                 const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50/80 transition';
                 tr.innerHTML = `
-                    <td class="p-2 text-center text-slate-400 font-mono text-xs">${index + 1}</td>
-                    <td class="p-1"><input type="number" step="any" value="${pt.x}" class="w-full bg-slate-50 border rounded p-1 text-sm font-mono text-center" onchange="points[${index}].x = parseFloat(this.value)||0"></td>
-                    <td class="p-1"><input type="number" step="any" value="${pt.y}" class="w-full bg-slate-50 border rounded p-1 text-sm font-mono text-center" onchange="points[${index}].y = parseFloat(this.value)||0"></td>
-                    <td class="p-1 text-center">
-                        <button onclick="removeRow(${index})" class="text-rose-500 hover:text-rose-700 font-bold px-2">✕</button>
+                    <td class="py-1.5 px-3 text-center font-mono text-xs text-slate-600">${idx}</td>
+                    <td class="py-1.5 px-2">
+                        <input type="number" step="any" value="${pt.x}" onchange="updatePoint(${idx}, 'x', this.value)"
+                            class="w-full font-mono text-xs bg-slate-50 border border-slate-200 rounded-lg p-1.5 text-center focus:ring-1 focus:ring-blue-500 outline-none">
+                    </td>
+                    <td class="py-1.5 px-2">
+                        <input type="number" step="any" value="${pt.y}" onchange="updatePoint(${idx}, 'y', this.value)"
+                            class="w-full font-mono text-xs bg-slate-50 border border-slate-200 rounded-lg p-1.5 text-center focus:ring-1 focus:ring-blue-500 outline-none">
+                    </td>
+                    <td class="py-1.5 px-2 text-center">
+                        <button type="button" onclick="removePoint(${idx})"
+                            class="text-rose-600 hover:text-rose-800 font-semibold text-xs transition px-2 py-1 rounded">
+                            Quitar
+                        </button>
                     </td>
                 `;
-                tableBody.appendChild(tr);
+                tbody.appendChild(tr);
             });
         }
 
-        function removeRow(idx) {
-            if (points.length > 2) {
-                points.splice(idx, 1);
-                renderTable();
+        window.updatePoint = function(idx, key, val) {
+            const parsed = parseFloat(val);
+            state.points[idx][key] = isNaN(parsed) ? 0 : parsed;
+            if (state.category === 'differentiation' && state.sourceMode === 'table') {
+                renderParamsForm();
             }
-        }
+        };
 
-        addRowBtn.addEventListener('click', () => {
-            const lastX = points.length > 0 ? points[points.length - 1].x : 0;
-            points.push({ x: lastX + 1, y: 0 });
-            renderTable();
+        window.removePoint = function(idx) {
+            if (state.points.length <= 2) {
+                showError('Se requieren al menos 2 puntos en la tabla.');
+                return;
+            }
+            state.points.splice(idx, 1);
+            renderPointsTable();
+            if (state.category === 'differentiation' && state.sourceMode === 'table') {
+                renderParamsForm();
+            }
+        };
+
+        document.getElementById('addRowBtn').addEventListener('click', () => {
+            const lastX = state.points.length > 0 ? state.points[state.points.length - 1].x : 0;
+            state.points.push({ x: Number((lastX + 1).toFixed(4)), y: 0 });
+            renderPointsTable();
+            if (state.category === 'differentiation' && state.sourceMode === 'table') {
+                renderParamsForm();
+            }
         });
 
-        categorySelect.addEventListener('change', updateMethods);
-        methodSelect.addEventListener('change', updateRootInputs);
+        // CSV Import UI
+        const csvPasteArea = document.getElementById('csvPasteArea');
+        document.getElementById('toggleCsvPasteBtn').addEventListener('click', () => {
+            csvPasteArea.classList.toggle('hidden');
+        });
+        document.getElementById('cancelCsvBtn').addEventListener('click', () => {
+            csvPasteArea.classList.add('hidden');
+        });
+        document.getElementById('importCsvBtn').addEventListener('click', () => {
+            const raw = document.getElementById('csvTextarea').value.trim();
+            if (!raw) return;
+            const lines = raw.split(/\r?\n/);
+            const parsedPoints = [];
+            for (const line of lines) {
+                const parts = line.trim().split(/[,;\t\s]+/).filter(Boolean);
+                if (parts.length >= 2) {
+                    const x = parseFloat(parts[0]);
+                    const y = parseFloat(parts[1]);
+                    if (!isNaN(x) && !isNaN(y)) {
+                        parsedPoints.push({ x, y });
+                    }
+                }
+            }
+            if (parsedPoints.length < 2) {
+                showError('No se detectaron al menos 2 pares numéricos válidos (x, y).');
+                return;
+            }
+            hideError();
+            state.points = parsedPoints;
+            renderPointsTable();
+            csvPasteArea.classList.add('hidden');
+            if (state.category === 'differentiation' && state.sourceMode === 'table') {
+                renderParamsForm();
+            }
+        });
 
-        // --- Numerical Methods ---
+        // CSV Export
+        document.getElementById('exportCsvBtn').addEventListener('click', () => {
+            if (!state.lastExportData) return;
+            const csvContent = state.lastExportData.rows.map(r => r.join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', state.lastExportData.filename);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        });
 
-        // 1. Newton Interpolation
-        function calcNewtonInterpolation() {
-            const pts = [...points].sort((a, b) => a.x - b.x);
-            const n = pts.length;
-            const F = Array.from({ length: n }, () => Array(n).fill(0));
+        function setExportableTable(filename, headers, rows) {
+            state.lastExportData = {
+                filename,
+                rows: [headers, ...rows]
+            };
+            const btn = document.getElementById('exportCsvBtn');
+            btn.classList.remove('hidden');
+            btn.classList.add('flex');
+        }
 
-            for (let i = 0; i < n; i++) F[i][0] = pts[i].y;
+        function clearExportableTable() {
+            state.lastExportData = null;
+            const btn = document.getElementById('exportCsvBtn');
+            btn.classList.add('hidden');
+            btn.classList.remove('flex');
+        }
 
-            for (let j = 1; j < n; j++) {
-                for (let i = 0; i < n - j; i++) {
-                    F[i][j] = (F[i + 1][j - 1] - F[i][j - 1]) / (pts[i + j].x - pts[i].x);
+        // ==========================================
+        // 4. LINEAR ALGEBRA HELPER (GAUSSIAN ELIMINATION)
+        // ==========================================
+        function solveLinearSystem(A, b) {
+            const n = b.length;
+            const M = A.map((row, i) => [...row, b[i]]);
+
+            for (let k = 0; k < n; k++) {
+                let maxRow = k;
+                for (let i = k + 1; i < n; i++) {
+                    if (Math.abs(M[i][k]) > Math.abs(M[maxRow][k])) maxRow = i;
+                }
+                [M[k], M[maxRow]] = [M[maxRow], M[k]];
+
+                if (Math.abs(M[k][k]) < 1e-12) {
+                    throw new Error('La matriz del sistema es singular o mal condicionada.');
+                }
+
+                for (let i = k + 1; i < n; i++) {
+                    const factor = M[i][k] / M[k][k];
+                    for (let j = k; j <= n; j++) {
+                        M[i][j] -= factor * M[k][j];
+                    }
                 }
             }
 
-            const coefs = F[0];
-            const polyFn = (x) => {
-                let y = coefs[0];
+            const x = Array(n).fill(0);
+            for (let i = n - 1; i >= 0; i--) {
+                let sum = M[i][n];
+                for (let j = i + 1; j < n; j++) {
+                    sum -= M[i][j] * x[j];
+                }
+                x[i] = sum / M[i][i];
+            }
+            return x;
+        }
+
+        // ==========================================
+        // 5. NUMERICAL METHODS IMPLEMENTATIONS
+        // ==========================================
+        function validateDistinctPoints() {
+            if (state.points.length < 2) throw new Error('Se requieren al menos 2 puntos para interpolar.');
+            const sorted = [...state.points].sort((a, b) => a.x - b.x);
+            for (let i = 0; i < sorted.length - 1; i++) {
+                if (Math.abs(sorted[i + 1].x - sorted[i].x) < 1e-10) {
+                    throw new Error(`Existen valores de x duplicados (x = ${sorted[i].x}).`);
+                }
+            }
+            return sorted;
+        }
+
+        // --- MODULE 1: INTERPOLATION ---
+        function runInterpolation() {
+            const pts = validateDistinctPoints();
+            const n = pts.length;
+            const evalXRaw = document.getElementById('evalXInput').value;
+            const hasEvalX = evalXRaw !== '' && !isNaN(parseFloat(evalXRaw));
+            const evalX = hasEvalX ? parseFloat(evalXRaw) : null;
+
+            let fn, summaryHtml = '', detailsHtml = '', detailsTitle = '';
+
+            if (state.method === 'newton') {
+                const F = Array.from({ length: n }, () => Array(n).fill(0));
+                for (let i = 0; i < n; i++) F[i][0] = pts[i].y;
+
+                for (let j = 1; j < n; j++) {
+                    for (let i = 0; i < n - j; i++) {
+                        F[i][j] = (F[i + 1][j - 1] - F[i][j - 1]) / (pts[i + j].x - pts[i].x);
+                    }
+                }
+
+                const b = F[0];
+                fn = (x) => {
+                    let res = b[0];
+                    for (let i = 1; i < n; i++) {
+                        let term = b[i];
+                        for (let k = 0; k < i; k++) term *= (x - pts[k].x);
+                        res += term;
+                    }
+                    return res;
+                };
+
+                let polyStr = `${b[0].toFixed(4)}`;
                 for (let i = 1; i < n; i++) {
-                    let term = coefs[i];
-                    for (let k = 0; k < i; k++) term *= (x - pts[k].x);
-                    y += term;
-                }
-                return y;
-            };
-
-            // Expression string construction
-            let str = `${coefs[0].toFixed(3)}`;
-            for (let i = 1; i < n; i++) {
-                const sign = coefs[i] >= 0 ? ' + ' : ' - ';
-                let term = `${Math.abs(coefs[i]).toFixed(3)}`;
-                for (let k = 0; k < i; k++) {
-                    term += `(x ${pts[k].x >= 0 ? '-' : '+'} ${Math.abs(pts[k].x)})`;
-                }
-                str += sign + term;
-            }
-
-            return { text: `P(x) = ${str}`, fn: polyFn, pts };
-        }
-
-        // 2. Cubic Spline Interpolation
-        function calcCubicSpline() {
-            const pts = [...points].sort((a, b) => a.x - b.x);
-            const n = pts.length;
-            const h = [];
-            for (let i = 0; i < n - 1; i++) h.push(pts[i + 1].x - pts[i].x);
-
-            const alpha = [0];
-            for (let i = 1; i < n - 1; i++) {
-                alpha.push((3 / h[i]) * (pts[i + 1].y - pts[i].y) - (3 / h[i - 1]) * (pts[i].y - pts[i - 1].y));
-            }
-
-            const l = Array(n).fill(0), mu = Array(n).fill(0), z = Array(n).fill(0);
-            l[0] = 1;
-
-            for (let i = 1; i < n - 1; i++) {
-                l[i] = 2 * (pts[i + 1].x - pts[i - 1].x) - h[i - 1] * mu[i - 1];
-                mu[i] = h[i] / l[i];
-                z[i] = (alpha[i] - h[i - 1] * z[i - 1]) / l[i];
-            }
-            l[n - 1] = 1;
-
-            const c = Array(n).fill(0), b = Array(n - 1).fill(0), d = Array(n - 1).fill(0);
-            for (let j = n - 2; j >= 0; j--) {
-                c[j] = z[j] - mu[j] * c[j + 1];
-                b[j] = (pts[j + 1].y - pts[j].y) / h[j] - h[j] * (c[j + 1] + 2 * c[j]) / 3;
-                d[j] = (c[j + 1] - c[j]) / (3 * h[j]);
-            }
-
-            const splineFn = (x) => {
-                if (x <= pts[0].x) return pts[0].y;
-                if (x >= pts[n - 1].x) return pts[n - 1].y;
-                let i = 0;
-                for (let k = 0; k < n - 1; k++) {
-                    if (x >= pts[k].x && x <= pts[k + 1].x) { i = k; break; }
-                }
-                const dx = x - pts[i].x;
-                return pts[i].y + b[i] * dx + c[i] * dx * dx + d[i] * dx * dx * dx;
-            };
-
-            return { text: `Splines Cúbicos construidos (${n - 1} tramos)`, fn: splineFn, pts };
-        }
-
-        // 3. Roots Methods
-        function calcRoots() {
-            const expr = document.getElementById('fxInput').value;
-            const tol = parseFloat(document.getElementById('tolInput').value) || 0.0001;
-            const maxIter = parseInt(document.getElementById('maxIterInput').value) || 50;
-            const x0 = parseFloat(document.getElementById('x0Input').value) || 0;
-            const x1 = parseFloat(document.getElementById('x1Input').value) || 0;
-            const method = methodSelect.value;
-
-            const f = (x) => math.evaluate(expr, { x });
-
-            let root = null, iter = 0, err = 0;
-
-            if (method === 'bisection') {
-                let a = x0, b = x1;
-                if (f(a) * f(b) > 0) return { error: 'f(a) y f(b) deben tener signos opuestos' };
-
-                let cPrev = a;
-                for (let i = 1; i <= maxIter; i++) {
-                    const c = (a + b) / 2;
-                    err = Math.abs(c - cPrev);
-                    if (Math.abs(f(c)) < tol || err < tol) { root = c; iter = i; break; }
-                    if (f(a) * f(c) < 0) b = c; else a = c;
-                    cPrev = c;
-                    iter = i;
-                    root = c;
-                }
-            } else if (method === 'newton_raphson') {
-                const dfExpr = math.derivative(expr, 'x');
-                const df = (x) => dfExpr.evaluate({ x });
-                let currX = x0;
-
-                for (let i = 1; i <= maxIter; i++) {
-                    const nextX = currX - (f(currX) / df(currX));
-                    err = Math.abs(nextX - currX);
-                    if (err < tol) { root = nextX; iter = i; break; }
-                    currX = nextX;
-                    iter = i;
-                    root = currX;
-                }
-            } else if (method === 'secant') {
-                let p0 = x0, p1 = x1;
-                for (let i = 1; i <= maxIter; i++) {
-                    const p2 = p1 - (f(p1) * (p1 - p0)) / (f(p1) - f(p0));
-                    err = Math.abs(p2 - p1);
-                    if (err < tol) { root = p2; iter = i; break; }
-                    p0 = p1; p1 = p2;
-                    iter = i;
-                    root = p2;
-                }
-            }
-
-            return {
-                text: `Raíz Aproximada: ${root.toFixed(6)} | Iteraciones: ${iter} | Error: ${err.toExponential(3)}`,
-                fn: f,
-                root
-            };
-        }
-
-        // Plotting
-        function drawChart(fn, pointsArr = [], rootVal = null) {
-            const ctx = document.getElementById('chartCanvas').getContext('2d');
-            if (chartInstance) chartInstance.destroy();
-
-            let minX = -5, maxX = 5;
-            if (pointsArr.length > 0) {
-                const xs = pointsArr.map(p => p.x);
-                minX = Math.min(...xs) - 1;
-                maxX = Math.max(...xs) + 1;
-            } else if (rootVal !== null) {
-                minX = rootVal - 3;
-                maxX = rootVal + 3;
-            }
-
-            const curveData = [];
-            const step = (maxX - minX) / 100;
-            for (let x = minX; x <= maxX; x += step) {
-                try {
-                    curveData.push({ x: x, y: fn(x) });
-                } catch(e){}
-            }
-
-            const datasets = [{
-                label: 'f(x)',
-                data: curveData,
-                borderColor: '#2563eb',
-                borderWidth: 2,
-                pointRadius: 0,
-                showLine: true
-            }];
-
-            if (pointsArr.length > 0) {
-                datasets.push({
-                    label: 'Puntos',
-                    data: pointsArr,
-                    backgroundColor: '#ef4444',
-                    pointRadius: 5,
-                    showLine: false
-                });
-            }
-
-            if (rootVal !== null) {
-                datasets.push({
-                    label: 'Raíz',
-                    data: [{ x: rootVal, y: fn(rootVal) }],
-                    backgroundColor: '#10b981',
-                    pointRadius: 7,
-                    showLine: false
-                });
-            }
-
-            chartInstance = new Chart(ctx, {
-                type: 'scatter',
-                data: { datasets },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        x: { type: 'linear', position: 'bottom' }
+                    const sign = b[i] >= 0 ? ' + ' : ' - ';
+                    let term = `${Math.abs(b[i]).toFixed(4)}`;
+                    for (let k = 0; k < i; k++) {
+                        const xk = pts[k].x;
+                        term += `(x ${xk >= 0 ? '-' : '+'} ${Math.abs(xk)})`;
                     }
+                    polyStr += sign + term;
                 }
+
+                summaryHtml = `
+                    <div class="space-y-2">
+                        <div><span class="text-slate-700 font-semibold">Polinomio de Newton P_${n-1}(x):</span><br><strong class="text-blue-600 break-words">${polyStr}</strong></div>
+                        ${hasEvalX ? `<div class="pt-2 border-t border-slate-200"><span class="text-slate-700 font-semibold">Evaluación en x = ${evalX}:</span> <strong class="text-emerald-600 text-base">P(${evalX}) = ${fn(evalX).toFixed(6)}</strong></div>` : ''}
+                    </div>
+                `;
+
+                detailsTitle = 'Tabla de Diferencias Divididas de Newton';
+                const headers = ['i', 'xᵢ', 'f[xᵢ]', ...Array.from({ length: n - 1 }, (_, k) => `Orden ${k + 1}`)];
+                const exportRows = [];
+                let tableRowsHtml = '';
+
+                for (let i = 0; i < n; i++) {
+                    const rowArr = [i, pts[i].x, F[i][0].toFixed(6)];
+                    let cells = `<td class="p-2 font-mono text-xs text-slate-600">${i}</td><td class="p-2 font-mono text-xs font-semibold">${pts[i].x}</td>`;
+                    for (let j = 0; j < n; j++) {
+                        if (j < n - i) {
+                            const valStr = F[i][j].toFixed(6);
+                            if (j > 0) rowArr.push(valStr);
+                            const highlight = i === 0 ? 'bg-blue-50 text-blue-700 font-bold' : '';
+                            cells += `<td class="p-2 font-mono text-xs ${highlight}">${valStr}</td>`;
+                        } else {
+                            if (j > 0) rowArr.push('');
+                            cells += `<td class="p-2 text-slate-300">-</td>`;
+                        }
+                    }
+                    exportRows.push(rowArr);
+                    tableRowsHtml += `<tr class="border-b border-slate-100">${cells}</tr>`;
+                }
+
+                detailsHtml = `
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 text-xs uppercase text-slate-700">
+                            <tr>${headers.map(h => `<th class="p-2">${h}</th>`).join('')}</tr>
+                        </thead>
+                        <tbody>${tableRowsHtml}</tbody>
+                    </table>
+                `;
+                setExportableTable('diferencias_divididas_newton.csv', headers, exportRows);
+
+            } else if (state.method === 'lagrange') {
+                fn = (x) => {
+                    let sum = 0;
+                    for (let i = 0; i < n; i++) {
+                        let li = 1;
+                        for (let j = 0; j < n; j++) {
+                            if (i !== j) li *= (x - pts[j].x) / (pts[i].x - pts[j].x);
+                        }
+                        sum += pts[i].y * li;
+                    }
+                    return sum;
+                };
+
+                detailsTitle = 'Polinomios Base de Lagrange Lᵢ(x)';
+                const headers = ['i', 'xᵢ', 'yᵢ', 'Polinomio Base Lᵢ(x)', ...(hasEvalX ? [`Lᵢ(${evalX})`, `yᵢ·Lᵢ(${evalX})`] : [])];
+                const exportRows = [];
+                let rowsHtml = '';
+                let fullFormulaTerms = [];
+
+                for (let i = 0; i < n; i++) {
+                    let numStr = '';
+                    let denom = 1;
+                    let liEval = 1;
+                    for (let j = 0; j < n; j++) {
+                        if (i !== j) {
+                            const xj = pts[j].x;
+                            numStr += `(x ${xj >= 0 ? '-' : '+'} ${Math.abs(xj)})`;
+                            denom *= (pts[i].x - xj);
+                            if (hasEvalX) liEval *= (evalX - xj) / (pts[i].x - xj);
+                        }
+                    }
+                    const liFormula = `[ ${numStr} ] / ${denom.toFixed(4)}`;
+                    fullFormulaTerms.push(`(${pts[i].y})·L_${i}(x)`);
+
+                    const rowExport = [i, pts[i].x, pts[i].y, liFormula];
+                    if (hasEvalX) rowExport.push(liEval.toFixed(6), (pts[i].y * liEval).toFixed(6));
+                    exportRows.push(rowExport);
+
+                    rowsHtml += `
+                        <tr class="border-b border-slate-100 text-xs font-mono">
+                            <td class="p-2 text-slate-600">${i}</td>
+                            <td class="p-2 font-semibold">${pts[i].x}</td>
+                            <td class="p-2 font-semibold">${pts[i].y}</td>
+                            <td class="p-2 text-blue-600">${liFormula}</td>
+                            ${hasEvalX ? `<td class="p-2">${liEval.toFixed(6)}</td><td class="p-2 font-bold text-emerald-600">${(pts[i].y * liEval).toFixed(6)}</td>` : ''}
+                        </tr>
+                    `;
+                }
+
+                summaryHtml = `
+                    <div class="space-y-2">
+                        <div><span class="text-slate-700 font-semibold">Combinación Lineal P_${n-1}(x):</span><br><strong class="text-blue-600 break-words">P(x) = ${fullFormulaTerms.join(' + ')}</strong></div>
+                        ${hasEvalX ? `<div class="pt-2 border-t border-slate-200"><span class="text-slate-700 font-semibold">Evaluación en x = ${evalX}:</span> <strong class="text-emerald-600 text-base">P(${evalX}) = ${fn(evalX).toFixed(6)}</strong></div>` : ''}
+                    </div>
+                `;
+
+                detailsHtml = `
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 text-xs uppercase text-slate-700">
+                            <tr>${headers.map(h => `<th class="p-2">${h}</th>`).join('')}</tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                `;
+                setExportableTable('interpolacion_lagrange.csv', headers, exportRows);
+
+            } else if (state.method === 'vandermonde') {
+                const V = Array.from({ length: n }, (_, i) =>
+                    Array.from({ length: n }, (_, j) => Math.pow(pts[i].x, j))
+                );
+                const yVec = pts.map(p => p.y);
+                const coeffs = solveLinearSystem(V, yVec);
+
+                fn = (x) => coeffs.reduce((acc, c, j) => acc + c * Math.pow(x, j), 0);
+
+                let terms = [];
+                for (let j = n - 1; j >= 0; j--) {
+                    const c = coeffs[j];
+                    const absC = Math.abs(c).toFixed(4);
+                    const sign = terms.length === 0 ? (c < 0 ? '-' : '') : (c < 0 ? ' - ' : ' + ');
+                    const xPart = j === 0 ? '' : (j === 1 ? 'x' : `x^${j}`);
+                    terms.push(`${sign}${absC}${xPart}`);
+                }
+
+                summaryHtml = `
+                    <div class="space-y-2">
+                        <div><span class="text-slate-700 font-semibold">Polinomio Estándar P_${n-1}(x):</span><br><strong class="text-blue-600">${terms.join('')}</strong></div>
+                        ${hasEvalX ? `<div class="pt-2 border-t border-slate-200"><span class="text-slate-700 font-semibold">Evaluación en x = ${evalX}:</span> <strong class="text-emerald-600 text-base">P(${evalX}) = ${fn(evalX).toFixed(6)}</strong></div>` : ''}
+                    </div>
+                `;
+
+                detailsTitle = 'Sistema Matricial de Vandermonde (V · a = y)';
+                const headers = [...Array.from({ length: n }, (_, j) => `x^${j}`), 'yᵢ', 'Coeficiente aᵢ'];
+                const exportRows = [];
+                let matrixRowsHtml = '';
+
+                for (let i = 0; i < n; i++) {
+                    const rowVals = V[i].map(v => v.toFixed(4));
+                    exportRows.push([...rowVals, yVec[i], coeffs[i].toFixed(6)]);
+                    matrixRowsHtml += `
+                        <tr class="border-b border-slate-100 font-mono text-xs">
+                            ${rowVals.map(v => `<td class="p-2">${v}</td>`).join('')}
+                            <td class="p-2 bg-slate-50 font-semibold">${yVec[i]}</td>
+                            <td class="p-2 bg-blue-50 text-blue-700 font-bold">a_${i} = ${coeffs[i].toFixed(6)}</td>
+                        </tr>
+                    `;
+                }
+
+                detailsHtml = `
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 text-xs uppercase text-slate-700">
+                            <tr>${headers.map(h => `<th class="p-2">${h}</th>`).join('')}</tr>
+                        </thead>
+                        <tbody>${matrixRowsHtml}</tbody>
+                    </table>
+                `;
+                setExportableTable('vandermonde_matriz.csv', headers, exportRows);
+
+            } else if (state.method === 'splines') {
+                if (n < 3) throw new Error('Se requieren al menos 3 puntos para construir Splines Cúbicos Naturales.');
+                const h = [];
+                for (let i = 0; i < n - 1; i++) h.push(pts[i + 1].x - pts[i].x);
+
+                const alpha = Array(n).fill(0);
+                for (let i = 1; i < n - 1; i++) {
+                    alpha[i] = (3 / h[i]) * (pts[i + 1].y - pts[i].y) - (3 / h[i - 1]) * (pts[i].y - pts[i - 1].y);
+                }
+
+                const l = Array(n).fill(0), mu = Array(n).fill(0), z = Array(n).fill(0);
+                l[0] = 1;
+                for (let i = 1; i < n - 1; i++) {
+                    l[i] = 2 * (pts[i + 1].x - pts[i - 1].x) - h[i - 1] * mu[i - 1];
+                    mu[i] = h[i] / l[i];
+                    z[i] = (alpha[i] - h[i - 1] * z[i - 1]) / l[i];
+                }
+                l[n - 1] = 1;
+
+                const c = Array(n).fill(0), b = Array(n - 1).fill(0), d = Array(n - 1).fill(0);
+                for (let j = n - 2; j >= 0; j--) {
+                    c[j] = z[j] - mu[j] * c[j + 1];
+                    b[j] = (pts[j + 1].y - pts[j].y) / h[j] - h[j] * (c[j + 1] + 2 * c[j]) / 3;
+                    d[j] = (c[j + 1] - c[j]) / (3 * h[j]);
+                }
+
+                fn = (x) => {
+                    let idx = 0;
+                    if (x <= pts[0].x) idx = 0;
+                    else if (x >= pts[n - 1].x) idx = n - 2;
+                    else {
+                        for (let k = 0; k < n - 1; k++) {
+                            if (x >= pts[k].x && x <= pts[k + 1].x) { idx = k; break; }
+                        }
+                    }
+                    const dx = x - pts[idx].x;
+                    return pts[idx].y + b[idx] * dx + c[idx] * dx * dx + d[idx] * dx * dx * dx;
+                };
+
+                summaryHtml = `
+                    <div class="space-y-2">
+                        <div><span class="text-slate-700 font-semibold">Modelo Generado:</span> <strong class="text-blue-600">Splines Cúbicos Naturales (${n - 1} tramos Sᵢ(x) = aᵢ + bᵢ(x-xᵢ) + cᵢ(x-xᵢ)² + dᵢ(x-xᵢ)³)</strong></div>
+                        ${hasEvalX ? `<div class="pt-2 border-t border-slate-200"><span class="text-slate-700 font-semibold">Evaluación en x = ${evalX}:</span> <strong class="text-emerald-600 text-base">S(${evalX}) = ${fn(evalX).toFixed(6)}</strong></div>` : ''}
+                    </div>
+                `;
+
+                detailsTitle = 'Coeficientes por Subintervalo [xᵢ, xᵢ₊₁]';
+                const headers = ['Tramo i', 'Intervalo', 'aᵢ', 'bᵢ', 'cᵢ', 'dᵢ'];
+                const exportRows = [];
+                let rowsHtml = '';
+
+                for (let i = 0; i < n - 1; i++) {
+                    const interval = `[${pts[i].x}, ${pts[i + 1].x}]`;
+                    exportRows.push([i, interval, pts[i].y.toFixed(6), b[i].toFixed(6), c[i].toFixed(6), d[i].toFixed(6)]);
+                    rowsHtml += `
+                        <tr class="border-b border-slate-100 font-mono text-xs">
+                            <td class="p-2 text-slate-600">${i}</td>
+                            <td class="p-2 font-semibold">${interval}</td>
+                            <td class="p-2">${pts[i].y.toFixed(6)}</td>
+                            <td class="p-2">${b[i].toFixed(6)}</td>
+                            <td class="p-2">${c[i].toFixed(6)}</td>
+                            <td class="p-2 text-blue-600 font-semibold">${d[i].toFixed(6)}</td>
+                        </tr>
+                    `;
+                }
+
+                detailsHtml = `
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 text-xs uppercase text-slate-700">
+                            <tr>${headers.map(h => `<th class="p-2">${h}</th>`).join('')}</tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                `;
+                setExportableTable('splines_cubicos.csv', headers, exportRows);
+            }
+
+            const minX = Math.min(...pts.map(p => p.x), hasEvalX ? evalX : Infinity);
+            const maxX = Math.max(...pts.map(p => p.x), hasEvalX ? evalX : -Infinity);
+            const pad = (maxX - minX) * 0.12 || 1;
+            const curveX = [], curveY = [];
+            const steps = 200;
+            for (let i = 0; i <= steps; i++) {
+                const xVal = (minX - pad) + (i / steps) * ((maxX - minX) + 2 * pad);
+                curveX.push(xVal);
+                curveY.push(fn(xVal));
+            }
+
+            const traces = [
+                {
+                    x: curveX,
+                    y: curveY,
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: 'Curva Interpolada',
+                    line: { color: '#2563eb', width: 3 }
+                },
+                {
+                    x: pts.map(p => p.x),
+                    y: pts.map(p => p.y),
+                    type: 'scatter',
+                    mode: 'markers',
+                    name: 'Nodos (xᵢ, yᵢ)',
+                    marker: { color: '#ef4444', size: 9, line: { color: '#ffffff', width: 1.5 } }
+                }
+            ];
+
+            if (hasEvalX) {
+                traces.push({
+                    x: [evalX],
+                    y: [fn(evalX)],
+                    type: 'scatter',
+                    mode: 'markers',
+                    name: `Evaluado (${evalX}, ${fn(evalX).toFixed(3)})`,
+                    marker: { color: '#10b981', size: 11, symbol: 'diamond' }
+                });
+            }
+
+            displayOutput(summaryHtml, detailsTitle, detailsHtml, traces, {
+                xaxis: { title: 'x' },
+                yaxis: { title: 'y' }
             });
         }
 
-        // Execution
-        calcBtn.addEventListener('click', () => {
-            const cat = categorySelect.value;
-            const method = methodSelect.value;
+        // --- MODULE 2: ROOT FINDING ---
+        function runRoots() {
+            const exprStr = document.getElementById('fxInput').value.trim();
+            if (!exprStr) throw new Error('Ingresa una función f(x) válida.');
+            const compiled = math.compile(exprStr);
+            const f = (x) => {
+                const val = compiled.evaluate({ x });
+                if (typeof val !== 'number' || !isFinite(val)) throw new Error(`Evaluación no finita en x = ${x}`);
+                return val;
+            };
 
-            try {
-                if (cat === 'interpolation') {
-                    const res = method === 'newton' ? calcNewtonInterpolation() : calcCubicSpline();
-                    resultOutput.textContent = res.text;
-                    drawChart(res.fn, res.pts);
-                } else {
-                    const res = calcRoots();
-                    if (res.error) {
-                        resultOutput.textContent = res.error;
+            const x0 = parseFloat(document.getElementById('x0Input').value);
+            const tol = parseFloat(document.getElementById('tolInput').value);
+            const maxIter = parseInt(document.getElementById('maxIterInput').value);
+
+            if (isNaN(x0) || isNaN(tol) || tol <= 0 || isNaN(maxIter) || maxIter < 1) {
+                throw new Error('Verifica los valores numéricos de inicio, tolerancia (>0) e iteraciones.');
+            }
+
+            let root = null, converged = false, iterRows = [], headers = [];
+
+            if (state.method === 'bisection') {
+                let a = x0;
+                let b = parseFloat(document.getElementById('x1Input').value);
+                if (isNaN(b)) throw new Error('Ingresa el límite superior b.');
+                let fa = f(a), fb = f(b);
+                if (fa * fb > 0) {
+                    throw new Error(`El intervalo [${a}, ${b}] no cumple el Teorema de Bolzano: f(${a}) = ${fa.toFixed(4)} y f(${b}) = ${fb.toFixed(4)} tienen el mismo signo.`);
+                }
+
+                headers = ['Iter', 'a', 'b', 'c (Medio)', 'f(c)', 'Error Abs.'];
+                let cPrev = a;
+                for (let k = 1; k <= maxIter; k++) {
+                    const c = (a + b) / 2;
+                    const fc = f(c);
+                    const err = k === 1 ? Math.abs(b - a) / 2 : Math.abs(c - cPrev);
+                    iterRows.push([k, a.toFixed(6), b.toFixed(6), c.toFixed(6), fc.toExponential(4), err.toExponential(4)]);
+                    root = c;
+                    if (Math.abs(fc) < tol || err < tol) {
+                        converged = true;
+                        break;
+                    }
+                    if (fa * fc < 0) {
+                        b = c;
+                        fb = fc;
                     } else {
-                        resultOutput.textContent = res.text;
-                        drawChart(res.fn, [], res.root);
+                        a = c;
+                        fa = fc;
+                    }
+                    cPrev = c;
+                }
+            } else if (state.method === 'newton_raphson') {
+                const dfNode = math.derivative(exprStr, 'x');
+                const dfCompiled = dfNode.compile();
+                const df = (x) => dfCompiled.evaluate({ x });
+
+                headers = ['Iter', 'xₖ', 'f(xₖ)', 'f\'(xₖ)', 'xₖ₊₁', 'Error Abs.'];
+                let curr = x0;
+                for (let k = 1; k <= maxIter; k++) {
+                    const fx = f(curr);
+                    const dfx = df(curr);
+                    if (Math.abs(dfx) < 1e-14) {
+                        throw new Error(`Derivada cercana a cero (f'(${curr.toFixed(4)}) ≈ 0) en la iteración ${k}.`);
+                    }
+                    const next = curr - fx / dfx;
+                    const err = Math.abs(next - curr);
+                    iterRows.push([k, curr.toFixed(6), fx.toExponential(4), dfx.toFixed(6), next.toFixed(6), err.toExponential(4)]);
+                    root = next;
+                    if (err < tol || Math.abs(f(next)) < tol) {
+                        converged = true;
+                        break;
+                    }
+                    curr = next;
+                }
+            } else if (state.method === 'secant') {
+                let p0 = x0;
+                let p1 = parseFloat(document.getElementById('x1Input').value);
+                if (isNaN(p1)) throw new Error('Ingresa el segundo valor inicial x₁.');
+
+                headers = ['Iter', 'xₖ₋₁', 'xₖ', 'f(xₖ)', 'xₖ₊₁', 'Error Abs.'];
+                for (let k = 1; k <= maxIter; k++) {
+                    const fp0 = f(p0);
+                    const fp1 = f(p1);
+                    if (Math.abs(fp1 - fp0) < 1e-14) {
+                        throw new Error(`División por cero en la iteración ${k}: f(xₖ) - f(xₖ₋₁) ≈ 0.`);
+                    }
+                    const p2 = p1 - (fp1 * (p1 - p0)) / (fp1 - fp0);
+                    const err = Math.abs(p2 - p1);
+                    iterRows.push([k, p0.toFixed(6), p1.toFixed(6), fp1.toExponential(4), p2.toFixed(6), err.toExponential(4)]);
+                    root = p2;
+                    if (err < tol || Math.abs(f(p2)) < tol) {
+                        converged = true;
+                        break;
+                    }
+                    p0 = p1;
+                    p1 = p2;
+                }
+            }
+
+            const statusBadge = converged
+                ? `<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700 font-semibold">Convergió en ${iterRows.length} iteraciones</span>`
+                : `<span class="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700 font-semibold">Alcanzó máx. iteraciones (${maxIter})</span>`;
+
+            const summaryHtml = `
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span>Raíz Aproximada: <strong class="text-emerald-600 text-base">x ≈ ${root.toFixed(8)}</strong></span>
+                        ${statusBadge}
+                    </div>
+                    <div class="text-xs text-slate-700">
+                        Evaluación residual: <strong>f(${root.toFixed(6)}) = ${f(root).toExponential(4)}</strong>
+                    </div>
+                </div>
+            `;
+
+            const detailsHtml = buildHtmlTable(headers, iterRows);
+            setExportableTable(`raices_${state.method}.csv`, headers, iterRows);
+
+            const span = Math.max(3, Math.abs(root - x0) * 1.5);
+            const minX = root - span, maxX = root + span;
+            const curveX = [], curveY = [];
+            for (let i = 0; i <= 200; i++) {
+                const xVal = minX + (i / 200) * (maxX - minX);
+                try {
+                    const yVal = f(xVal);
+                    if (Math.abs(yVal) < 1e5) {
+                        curveX.push(xVal);
+                        curveY.push(yVal);
+                    }
+                } catch (e) {}
+            }
+
+            const traces = [
+                {
+                    x: curveX,
+                    y: curveY,
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: `f(x) = ${exprStr}`,
+                    line: { color: '#2563eb', width: 2.5 }
+                },
+                {
+                    x: [minX, maxX],
+                    y: [0, 0],
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: 'Eje X (y=0)',
+                    line: { color: '#64748b', width: 1, dash: 'dash' }
+                },
+                {
+                    x: [root],
+                    y: [f(root)],
+                    type: 'scatter',
+                    mode: 'markers',
+                    name: `Raíz (${root.toFixed(5)})`,
+                    marker: { color: '#10b981', size: 11 }
+                }
+            ];
+
+            displayOutput(summaryHtml, 'Tabla de Iteraciones', detailsHtml, traces, {
+                xaxis: { title: 'x' },
+                yaxis: { title: 'f(x)' }
+            });
+        }
+
+        // --- MODULE 3: NUMERICAL DIFFERENTIATION ---
+        function runDifferentiation() {
+            const isSecondOrder = state.method === 'diff_second';
+            const headers = ['Esquema / Diferencia', 'Orden Error', 'Fórmula Aplicada', 'Aproximación', ...(state.sourceMode === 'function' ? ['Error Abs.', 'Error Rel. (%)'] : [])];
+            const rows = [];
+            let exactVal = null;
+            let evalX = 0;
+            let plotTraces = [];
+
+            if (state.sourceMode === 'function') {
+                const exprStr = document.getElementById('diffFxInput').value.trim();
+                evalX = parseFloat(document.getElementById('diffXInput').value);
+                const h = parseFloat(document.getElementById('diffHInput').value);
+                if (!exprStr || isNaN(evalX) || isNaN(h) || h <= 0) {
+                    throw new Error('Verifica la función f(x), el punto x y el tamaño de paso h (> 0).');
+                }
+
+                const compiled = math.compile(exprStr);
+                const f = (x) => compiled.evaluate({ x });
+
+                const d1Node = math.derivative(exprStr, 'x');
+                const d2Node = math.derivative(d1Node, 'x');
+                exactVal = isSecondOrder ? d2Node.evaluate({ x: evalX }) : d1Node.evaluate({ x: evalX });
+
+                const addScheme = (name, order, formula, approx) => {
+                    const absErr = Math.abs(exactVal - approx);
+                    const relErr = Math.abs(exactVal) > 1e-12 ? (absErr / Math.abs(exactVal)) * 100 : 0;
+                    rows.push([name, order, formula, approx.toFixed(6), absErr.toExponential(4), relErr.toFixed(4) + '%']);
+                };
+
+                if (!isSecondOrder) {
+                    const fwd1 = (f(evalX + h) - f(evalX)) / h;
+                    const fwd2 = (-f(evalX + 2 * h) + 4 * f(evalX + h) - 3 * f(evalX)) / (2 * h);
+                    const bwd1 = (f(evalX) - f(evalX - h)) / h;
+                    const bwd2 = (3 * f(evalX) - 4 * f(evalX - h) + f(evalX - 2 * h)) / (2 * h);
+                    const cen2 = (f(evalX + h) - f(evalX - h)) / (2 * h);
+                    const cen4 = (-f(evalX + 2 * h) + 8 * f(evalX + h) - 8 * f(evalX - h) + f(evalX - 2 * h)) / (12 * h);
+
+                    addScheme('Hacia Adelante', 'O(h)', '[f(x+h) - f(x)] / h', fwd1);
+                    addScheme('Hacia Adelante', 'O(h²)', '[-f(x+2h) + 4f(x+h) - 3f(x)] / 2h', fwd2);
+                    addScheme('Hacia Atrás', 'O(h)', '[f(x) - f(x-h)] / h', bwd1);
+                    addScheme('Hacia Atrás', 'O(h²)', '[3f(x) - 4f(x-h) + f(x-2h)] / 2h', bwd2);
+                    addScheme('Centrada', 'O(h²)', '[f(x+h) - f(x-h)] / 2h', cen2);
+                    addScheme('Centrada', 'O(h⁴)', '[-f(x+2h) + 8f(x+h) - 8f(x-h) + f(x-2h)] / 12h', cen4);
+
+                    const span = Math.max(2, h * 10);
+                    const cx = [], cy = [];
+                    for (let i = 0; i <= 150; i++) {
+                        const xv = (evalX - span) + (i / 150) * (2 * span);
+                        cx.push(xv);
+                        cy.push(f(xv));
+                    }
+                    const y0 = f(evalX);
+                    const tanX = [evalX - span * 0.6, evalX + span * 0.6];
+                    const tanY = tanX.map(xv => y0 + cen2 * (xv - evalX));
+
+                    plotTraces = [
+                        { x: cx, y: cy, type: 'scatter', mode: 'lines', name: 'f(x)', line: { color: '#2563eb', width: 2.5 } },
+                        { x: tanX, y: tanY, type: 'scatter', mode: 'lines', name: `Recta Tangente (m=${cen2.toFixed(4)})`, line: { color: '#10b981', width: 2, dash: 'dash' } },
+                        { x: [evalX], y: [y0], type: 'scatter', mode: 'markers', name: `Punto (${evalX}, ${y0.toFixed(3)})`, marker: { color: '#ef4444', size: 9 } }
+                    ];
+                } else {
+                    const fwd1 = (f(evalX + 2 * h) - 2 * f(evalX + h) + f(evalX)) / (h * h);
+                    const fwd2 = (-f(evalX + 3 * h) + 4 * f(evalX + 2 * h) - 5 * f(evalX + h) + 2 * f(evalX)) / (h * h);
+                    const bwd1 = (f(evalX) - 2 * f(evalX - h) + f(evalX - 2 * h)) / (h * h);
+                    const bwd2 = (2 * f(evalX) - 5 * f(evalX - h) + 4 * f(evalX - 2 * h) - f(evalX - 3 * h)) / (h * h);
+                    const cen2 = (f(evalX + h) - 2 * f(evalX) + f(evalX - h)) / (h * h);
+                    const cen4 = (-f(evalX + 2 * h) + 16 * f(evalX + h) - 30 * f(evalX) + 16 * f(evalX - h) - f(evalX - 2 * h)) / (12 * h * h);
+
+                    addScheme('Hacia Adelante', 'O(h)', '[f(x+2h) - 2f(x+h) + f(x)] / h²', fwd1);
+                    addScheme('Hacia Adelante', 'O(h²)', '[-f(x+3h) + 4f(x+2h) - 5f(x+h) + 2f(x)] / h²', fwd2);
+                    addScheme('Hacia Atrás', 'O(h)', '[f(x) - 2f(x-h) + f(x-2h)] / h²', bwd1);
+                    addScheme('Hacia Atrás', 'O(h²)', '[2f(x) - 5f(x-h) + 4f(x-2h) - f(x-3h)] / h²', bwd2);
+                    addScheme('Centrada', 'O(h²)', '[f(x+h) - 2f(x) + f(x-h)] / h²', cen2);
+                    addScheme('Centrada', 'O(h⁴)', '[-f(x+2h) + 16f(x+h) - 30f(x) + 16f(x-h) - f(x-2h)] / 12h²', cen4);
+
+                    const span = Math.max(2, h * 10);
+                    const cx = [], cy = [], d2y = [];
+                    for (let i = 0; i <= 150; i++) {
+                        const xv = (evalX - span) + (i / 150) * (2 * span);
+                        cx.push(xv);
+                        cy.push(f(xv));
+                        d2y.push(d2Node.evaluate({ x: xv }));
+                    }
+                    plotTraces = [
+                        { x: cx, y: cy, type: 'scatter', mode: 'lines', name: 'f(x)', line: { color: '#2563eb', width: 2 } },
+                        { x: cx, y: d2y, type: 'scatter', mode: 'lines', name: 'f\'\'(x) Exacta', line: { color: '#8b5cf6', width: 2, dash: 'dot' } },
+                        { x: [evalX], y: [cen2], type: 'scatter', mode: 'markers', name: `f''(${evalX}) ≈ ${cen2.toFixed(4)}`, marker: { color: '#10b981', size: 10 } }
+                    ];
+                }
+            } else {
+                const pts = validateDistinctPoints();
+                const idx = parseInt(document.getElementById('diffTableIdx').value);
+                evalX = pts[idx].x;
+
+                const h = pts[1].x - pts[0].x;
+                for (let i = 1; i < pts.length - 1; i++) {
+                    if (Math.abs((pts[i + 1].x - pts[i].x) - h) > 1e-5) {
+                        throw new Error('Los puntos x en la tabla deben estar equiespaciados (paso h constante).');
                     }
                 }
+
+                if (!isSecondOrder) {
+                    if (idx + 1 < pts.length) {
+                        const fwd1 = (pts[idx + 1].y - pts[idx].y) / h;
+                        rows.push(['Hacia Adelante', 'O(h)', '(yᵢ₊₁ - yᵢ) / h', fwd1.toFixed(6)]);
+                    }
+                    if (idx + 2 < pts.length) {
+                        const fwd2 = (-pts[idx + 2].y + 4 * pts[idx + 1].y - 3 * pts[idx].y) / (2 * h);
+                        rows.push(['Hacia Adelante', 'O(h²)', '(-yᵢ₊₂ + 4yᵢ₊₁ - 3yᵢ) / 2h', fwd2.toFixed(6)]);
+                    }
+                    if (idx - 1 >= 0) {
+                        const bwd1 = (pts[idx].y - pts[idx - 1].y) / h;
+                        rows.push(['Hacia Atrás', 'O(h)', '(yᵢ - yᵢ₋₁) / h', bwd1.toFixed(6)]);
+                    }
+                    if (idx - 2 >= 0) {
+                        const bwd2 = (3 * pts[idx].y - 4 * pts[idx - 1].y + pts[idx - 2].y) / (2 * h);
+                        rows.push(['Hacia Atrás', 'O(h²)', '(3yᵢ - 4yᵢ₋₁ + yᵢ₋₂) / 2h', bwd2.toFixed(6)]);
+                    }
+                    if (idx - 1 >= 0 && idx + 1 < pts.length) {
+                        const cen2 = (pts[idx + 1].y - pts[idx - 1].y) / (2 * h);
+                        rows.push(['Centrada', 'O(h²)', '(yᵢ₊₁ - yᵢ₋₁) / 2h', cen2.toFixed(6)]);
+                    }
+                } else {
+                    if (idx + 2 < pts.length) {
+                        const fwd1 = (pts[idx + 2].y - 2 * pts[idx + 1].y + pts[idx].y) / (h * h);
+                        rows.push(['Hacia Adelante', 'O(h)', '(yᵢ₊₂ - 2yᵢ₊₁ + yᵢ) / h²', fwd1.toFixed(6)]);
+                    }
+                    if (idx - 2 >= 0) {
+                        const bwd1 = (pts[idx].y - 2 * pts[idx - 1].y + pts[idx - 2].y) / (h * h);
+                        rows.push(['Hacia Atrás', 'O(h)', '(yᵢ - 2yᵢ₋₁ + yᵢ₋₂) / h²', bwd1.toFixed(6)]);
+                    }
+                    if (idx - 1 >= 0 && idx + 1 < pts.length) {
+                        const cen2 = (pts[idx + 1].y - 2 * pts[idx].y + pts[idx - 1].y) / (h * h);
+                        rows.push(['Centrada', 'O(h²)', '(yᵢ₊₁ - 2yᵢ + yᵢ₋₁) / h²', cen2.toFixed(6)]);
+                    }
+                }
+
+                if (rows.length === 0) {
+                    throw new Error('No hay suficientes puntos vecinos alrededor del índice seleccionado.');
+                }
+
+                plotTraces = [
+                    { x: pts.map(p => p.x), y: pts.map(p => p.y), type: 'scatter', mode: 'lines+markers', name: 'Datos Tabulados', line: { color: '#2563eb' } },
+                    { x: [pts[idx].x], y: [pts[idx].y], type: 'scatter', mode: 'markers', name: `Punto Evaluado (x=${evalX})`, marker: { color: '#ef4444', size: 11 } }
+                ];
+            }
+
+            const summaryHtml = `
+                <div class="space-y-1.5">
+                    <div>Derivada Evaluada en <strong>x = ${evalX}</strong> (${isSecondOrder ? '2do Orden f\'\'(x)' : '1er Orden f\'(x)'})</div>
+                    ${exactVal !== null ? `<div>Valor Analítico Exacto: <strong class="text-emerald-600 text-base">${exactVal.toFixed(6)}</strong></div>` : ''}
+                </div>
+            `;
+
+            const detailsHtml = buildHtmlTable(headers, rows);
+            setExportableTable(`derivacion_${isSecondOrder ? '2do' : '1er'}_orden.csv`, headers, rows);
+
+            displayOutput(summaryHtml, 'Comparativa de Esquemas de Diferencias Finitas', detailsHtml, plotTraces, {
+                xaxis: { title: 'x' },
+                yaxis: { title: 'y' }
+            });
+        }
+
+        // --- MODULE 4: NUMERICAL INTEGRATION ---
+        function runIntegration() {
+            let xNodes = [], yNodes = [], n = 0, a = 0, b = 0, h = 0;
+            let fn = null, exactIntegral = null;
+
+            if (state.sourceMode === 'function') {
+                const exprStr = document.getElementById('intFxInput').value.trim();
+                a = parseFloat(document.getElementById('intAInput').value);
+                b = parseFloat(document.getElementById('intBInput').value);
+                n = parseInt(document.getElementById('intNInput').value);
+
+                if (!exprStr || isNaN(a) || isNaN(b) || a >= b || isNaN(n) || n < 1) {
+                    throw new Error('Verifica la función f(x), los límites (a < b) y el número de subintervalos n ≥ 1.');
+                }
+
+                const compiled = math.compile(exprStr);
+                fn = (x) => compiled.evaluate({ x });
+
+                h = (b - a) / n;
+                for (let i = 0; i <= n; i++) {
+                    const xi = a + i * h;
+                    xNodes.push(xi);
+                    yNodes.push(fn(xi));
+                }
+
+                const nRef = 1000;
+                const hRef = (b - a) / nRef;
+                let sRef = fn(a) + fn(b);
+                for (let i = 1; i < nRef; i++) {
+                    sRef += (i % 2 === 0 ? 2 : 4) * fn(a + i * hRef);
+                }
+                exactIntegral = (hRef / 3) * sRef;
+            } else {
+                const pts = validateDistinctPoints();
+                n = pts.length - 1;
+                a = pts[0].x;
+                b = pts[n].x;
+                h = (b - a) / n;
+                for (let i = 0; i < n; i++) {
+                    if (Math.abs((pts[i + 1].x - pts[i].x) - h) > 1e-5) {
+                        throw new Error('Para integración tabular compuesta, los puntos x deben estar equiespaciados.');
+                    }
+                }
+                xNodes = pts.map(p => p.x);
+                yNodes = pts.map(p => p.y);
+            }
+
+            if (state.method === 'simpson13' && n % 2 !== 0) {
+                throw new Error(`La Regla de Simpson 1/3 requiere un número PAR de subintervalos (actualmente n = ${n}).`);
+            }
+            if (state.method === 'simpson38' && n % 3 !== 0) {
+                throw new Error(`La Regla de Simpson 3/8 requiere que n sea MÚLTIPLO DE 3 (actualmente n = ${n}).`);
+            }
+
+            let integralApprox = 0;
+            const headers = ['Nodo i', 'xᵢ', 'f(xᵢ)', 'Peso (wᵢ)', 'Término wᵢ·f(xᵢ)'];
+            const rows = [];
+
+            for (let i = 0; i <= n; i++) {
+                let w = 1;
+                if (state.method === 'trapezoid') {
+                    w = (i === 0 || i === n) ? 1 : 2;
+                } else if (state.method === 'simpson13') {
+                    if (i === 0 || i === n) w = 1;
+                    else w = (i % 2 === 1) ? 4 : 2;
+                } else if (state.method === 'simpson38') {
+                    if (i === 0 || i === n) w = 1;
+                    else w = (i % 3 === 0) ? 2 : 3;
+                }
+                const term = w * yNodes[i];
+                integralApprox += term;
+                rows.push([i, xNodes[i].toFixed(5), yNodes[i].toFixed(6), w, term.toFixed(6)]);
+            }
+
+            if (state.method === 'trapezoid') integralApprox *= (h / 2);
+            else if (state.method === 'simpson13') integralApprox *= (h / 3);
+            else if (state.method === 'simpson38') integralApprox *= (3 * h / 8);
+
+            let errHtml = '';
+            if (exactIntegral !== null) {
+                const absErr = Math.abs(exactIntegral - integralApprox);
+                const relErr = Math.abs(exactIntegral) > 1e-12 ? (absErr / Math.abs(exactIntegral)) * 100 : 0;
+                errHtml = `
+                    <div class="text-xs text-slate-700 pt-1 border-t border-slate-200 flex flex-wrap gap-4">
+                        <span>Referencia Analítica: <strong>${exactIntegral.toFixed(8)}</strong></span>
+                        <span>Error Abs.: <strong>${absErr.toExponential(4)}</strong></span>
+                        <span>Error Rel.: <strong>${relErr.toFixed(5)}%</strong></span>
+                    </div>
+                `;
+            }
+
+            const summaryHtml = `
+                <div class="space-y-2">
+                    <div>Integral Aproximada en [${a}, ${b}] (n = ${n}, h = ${h.toFixed(5)}):<br>
+                        <strong class="text-emerald-600 text-base">I ≈ ${integralApprox.toFixed(8)}</strong>
+                    </div>
+                    ${errHtml}
+                </div>
+            `;
+
+            const detailsHtml = buildHtmlTable(headers, rows);
+            setExportableTable(`integracion_${state.method}.csv`, headers, rows);
+
+            const traces = [];
+            if (fn) {
+                const fineX = [], fineY = [];
+                for (let i = 0; i <= 200; i++) {
+                    const xv = a + (i / 200) * (b - a);
+                    fineX.push(xv);
+                    fineY.push(fn(xv));
+                }
+                traces.push({
+                    x: fineX,
+                    y: fineY,
+                    type: 'scatter',
+                    mode: 'lines',
+                    fill: 'tozeroy',
+                    fillcolor: 'rgba(37, 99, 235, 0.18)',
+                    name: 'Área Bajo f(x)',
+                    line: { color: '#2563eb', width: 2.5 }
+                });
+            }
+            traces.push({
+                x: xNodes,
+                y: yNodes,
+                type: 'scatter',
+                mode: fn ? 'markers' : 'lines+markers',
+                fill: fn ? 'none' : 'tozeroy',
+                fillcolor: 'rgba(16, 185, 129, 0.18)',
+                name: 'Nodos de Integración',
+                marker: { color: '#ef4444', size: 8 }
+            });
+
+            displayOutput(summaryHtml, 'Desglose de Nodos y Pesos de Cuadratura', detailsHtml, traces, {
+                xaxis: { title: 'x' },
+                yaxis: { title: 'f(x)' }
+            });
+        }
+
+        // --- MODULE 5: ORDINARY DIFFERENTIAL EQUATIONS (ODEs) ---
+        function runODE() {
+            const exprStr = document.getElementById('odeFxyInput').value.trim();
+            const x0 = parseFloat(document.getElementById('odeX0Input').value);
+            const y0 = parseFloat(document.getElementById('odeY0Input').value);
+            const xf = parseFloat(document.getElementById('odeXfInput').value);
+            const h = parseFloat(document.getElementById('odeHInput').value);
+
+            if (!exprStr || isNaN(x0) || isNaN(y0) || isNaN(xf) || isNaN(h) || h <= 0 || xf <= x0) {
+                throw new Error('Verifica la ecuación dy/dx = f(x, y), la condición inicial, xf > x0 y paso h > 0.');
+            }
+
+            const steps = Math.round((xf - x0) / h);
+            if (steps > 2000) throw new Error('El número de pasos excede el límite de 2000. Aumenta el tamaño de paso h.');
+
+            const compiled = math.compile(exprStr);
+            const f = (x, y) => {
+                const val = compiled.evaluate({ x, y });
+                if (typeof val !== 'number' || !isFinite(val)) throw new Error(`Inestabilidad numérica en x = ${x.toFixed(4)}`);
+                return val;
+            };
+
+            const xs = [x0], ys = [y0];
+            let headers = [], rows = [];
+            let currX = x0, currY = y0;
+
+            if (state.method === 'euler') {
+                headers = ['Paso i', 'xᵢ', 'yᵢ', 'Pendiente f(xᵢ, yᵢ)', 'yᵢ₊₁'];
+                for (let i = 0; i < steps; i++) {
+                    const k1 = f(currX, currY);
+                    const nextY = currY + h * k1;
+                    const nextX = currX + h;
+                    rows.push([i, currX.toFixed(5), currY.toFixed(6), k1.toFixed(6), nextY.toFixed(6)]);
+                    currX = nextX;
+                    currY = nextY;
+                    xs.push(currX);
+                    ys.push(currY);
+                }
+            } else if (state.method === 'rk4') {
+                headers = ['Paso i', 'xᵢ', 'yᵢ', 'k₁', 'k₂', 'k₃', 'k₄', 'yᵢ₊₁'];
+                for (let i = 0; i < steps; i++) {
+                    const k1 = f(currX, currY);
+                    const k2 = f(currX + h / 2, currY + (h * k1) / 2);
+                    const k3 = f(currX + h / 2, currY + (h * k2) / 2);
+                    const k4 = f(currX + h, currY + h * k3);
+                    const nextY = currY + (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+                    const nextX = currX + h;
+                    rows.push([i, currX.toFixed(5), currY.toFixed(6), k1.toFixed(4), k2.toFixed(4), k3.toFixed(4), k4.toFixed(4), nextY.toFixed(6)]);
+                    currX = nextX;
+                    currY = nextY;
+                    xs.push(currX);
+                    ys.push(currY);
+                }
+            }
+
+            const summaryHtml = `
+                <div class="space-y-1.5">
+                    <div>Solución Aproximada en <strong>x_final = ${currX.toFixed(5)}</strong> (${steps} pasos, h = ${h}):</div>
+                    <div><strong class="text-emerald-600 text-base">y(${currX.toFixed(4)}) ≈ ${currY.toFixed(8)}</strong></div>
+                </div>
+            `;
+
+            const detailsHtml = buildHtmlTable(headers, rows);
+            setExportableTable(`edo_${state.method}.csv`, headers, rows);
+
+            const traces = [
+                {
+                    x: xs,
+                    y: ys,
+                    type: 'scatter',
+                    mode: 'lines+markers',
+                    name: `Trayectoria y(x) (${state.method.toUpperCase()})`,
+                    line: { color: '#2563eb', width: 2.5 },
+                    marker: { size: 6, color: '#3b82f6' }
+                },
+                {
+                    x: [xs[xs.length - 1]],
+                    y: [ys[ys.length - 1]],
+                    type: 'scatter',
+                    mode: 'markers',
+                    name: `Final (${currX.toFixed(3)}, ${currY.toFixed(4)})`,
+                    marker: { color: '#10b981', size: 11 }
+                }
+            ];
+
+            displayOutput(summaryHtml, 'Tabla de Solución Paso a Paso', detailsHtml, traces, {
+                xaxis: { title: 'x' },
+                yaxis: { title: 'y(x)' }
+            });
+        }
+
+        // ==========================================
+        // 6. OUTPUT RENDERING & PLOTLY INTEGRATION
+        // ==========================================
+        function buildHtmlTable(headers, rows) {
+            return `
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-50 text-xs uppercase text-slate-700 sticky top-0">
+                        <tr>${headers.map(h => `<th class="p-2.5 whitespace-nowrap">${h}</th>`).join('')}</tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 font-mono text-xs">
+                        ${rows.map(r => `<tr class="hover:bg-slate-50/70">${r.map(c => `<td class="p-2.5 whitespace-nowrap">${c}</td>`).join('')}</tr>`).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        function displayOutput(summaryHtml, detailsTitle, detailsHtml, traces, axisLayout) {
+            const summaryContainer = document.getElementById('summaryContainer');
+            summaryContainer.innerHTML = summaryHtml;
+
+            const copyBtn = document.getElementById('copyResultBtn');
+            copyBtn.classList.remove('hidden');
+            copyBtn.classList.add('flex');
+
+            const detailsCard = document.getElementById('detailsCard');
+            document.querySelector('#detailsTitle span').textContent = detailsTitle;
+            document.getElementById('detailsContent').innerHTML = detailsHtml;
+            detailsCard.classList.remove('hidden');
+
+            state.lastPlotConfig = { traces, layout: axisLayout };
+            renderPlot(traces, axisLayout);
+        }
+
+        function renderPlot(traces, axisLayout) {
+            const plotDiv = document.getElementById('plotContainer');
+            plotDiv.innerHTML = '';
+
+            const textColor = '#334155';
+            const gridColor = 'rgba(148, 163, 184, 0.25)';
+
+            const layout = {
+                paper_bgcolor: 'transparent',
+                plot_bgcolor: 'transparent',
+                font: { family: 'Inter, sans-serif', color: textColor, size: 12 },
+                margin: { l: 50, r: 20, t: 25, b: 45 },
+                xaxis: {
+                    title: axisLayout.xaxis?.title || 'x',
+                    gridcolor: gridColor,
+                    zerolinecolor: gridColor
+                },
+                yaxis: {
+                    title: axisLayout.yaxis?.title || 'y',
+                    gridcolor: gridColor,
+                    zerolinecolor: gridColor
+                },
+                legend: {
+                    orientation: 'h',
+                    y: 1.15,
+                    x: 0
+                },
+                hovermode: 'closest'
+            };
+
+            Plotly.newPlot(plotDiv, traces, layout, {
+                responsive: true,
+                displaylogo: false,
+                modeBarButtonsToRemove: ['lasso2d', 'select2d']
+            });
+        }
+
+        // Copy summary text using fallback execCommand
+        document.getElementById('copyResultBtn').addEventListener('click', () => {
+            const text = document.getElementById('summaryContainer').innerText;
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+
+            const btn = document.getElementById('copyResultBtn');
+            const orig = btn.textContent;
+            btn.textContent = 'Copiado';
+            setTimeout(() => { btn.textContent = orig; }, 1500);
+        });
+
+        // ==========================================
+        // 7. EVENT LISTENERS & INITIALIZATION
+        // ==========================================
+        document.querySelectorAll('.cat-tab').forEach(btn => {
+            btn.addEventListener('click', () => setCategory(btn.dataset.cat));
+        });
+
+        methodSelect.addEventListener('change', (e) => {
+            state.method = e.target.value;
+            hideError();
+            renderParamsForm();
+        });
+
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.sourceMode = btn.dataset.mode;
+                hideError();
+                updateSourceModeButtons();
+            });
+        });
+
+        document.getElementById('calculateBtn').addEventListener('click', () => {
+            hideError();
+            clearExportableTable();
+            try {
+                if (state.category === 'interpolation') runInterpolation();
+                else if (state.category === 'roots') runRoots();
+                else if (state.category === 'differentiation') runDifferentiation();
+                else if (state.category === 'integration') runIntegration();
+                else if (state.category === 'ode') runODE();
             } catch (err) {
-                resultOutput.textContent = 'Error al calcular. Revisa los datos de entrada.';
+                showError(err.message || 'Ocurrió un error al evaluar la expresión o los parámetros.');
             }
         });
 
-        // Initialize
-        updateMethods();
-        renderTable();
+        window.addEventListener('resize', () => {
+            if (state.lastPlotConfig) {
+                Plotly.Plots.resize(document.getElementById('plotContainer'));
+            }
+        });
+
+        setCategory('interpolation');
     </script>
 </body>
 </html>
