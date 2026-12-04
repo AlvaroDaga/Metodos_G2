@@ -1,3 +1,2 @@
 # MetodosG2
-No se muy bien como va esto, supondré que es admisible requerir descargar el archivo para ejecutarlo, al menos por el momento. Habrá que buscar como aperturarlo automaticamente por enlace.
-Por el momento pienso subir los documentos preliminares acompañados por la mención de su respectiva semana [comenzando por esta semana 10 (S10)]
+Ya podemos afirmar estos archivos como los productos del proyecto de gemelo digital del sistema bola-plato y la pagina web relativa a la aplicación de los métodos del curso a documentos de datos.
