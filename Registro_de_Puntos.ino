@@ -1,13 +1,13 @@
-// --- CONFIGURACIÓN DE PINES DEL PANEL TÁCTIL (4 Hilos) ---
+//Configuración del panel táctil
 const int XP = 25; // X+
 const int XM = 26; // X-
 const int YP = 32; // Y+
 const int YM = 33; // Y-
 
-const int BTN_REGISTRO = 18;  // Primer pulsador (Registro y Nivelación)
+const int BTN_REGISTRO = 18;  // Primer pulsador (Registro / Fin registro)
 const int BTN_ANIMACION = 19; // Segundo pulsador (Iniciar animación única)
 
-// --- ESTADOS DEL SISTEMA ---
+//Estados del Sistema
 enum SistemaEstado {
   ESPERANDO_INICIO,
   REGISTRANDO_PUNTOS,
@@ -17,26 +17,25 @@ enum SistemaEstado {
 };
 SistemaEstado estadoActual = ESPERANDO_INICIO;
 
-// --- DIMENSIONES Y PARÁMETROS FÍSICOS ---
-const int TOUCH_THRESHOLD = 150;
-const float PLATE_WIDTH_CM = 15.0;  // Eje X: 15 cm (-7.5 a +7.5)
-const float PLATE_HEIGHT_CM = 9.0;  // Eje Y: 9 cm (-4.5 a +4.5)
-const float MIN_DIST_CM = 0.5;      // Distancia mínima de 5 mm entre puntos
-
-// Propiedades físicas de la esfera
-const float RADIO_ESFERA_CM = 1.0;  // Radio de 1 cm
-const float MASA_ESFERA_KG = 0.05;  // Masa de 50 gramos
-const float GRAVEDAD = 9.81;        // m/s^2
-const float MAX_INCLINACION_GRADOS = 15.0; // Inclinación máxima de los ejes
+//dimensiones y Parámetros Físicos
+const int umbral = 150;            //Umbral minimo de sensado
+const float largoPlato = 15.0;            // Eje X: [-7.5, +7.5] cm
+const float anchoPlato = 9.0;         // Eje Y: [-4.5, +4.5] cm
+const float sepaMin = 0.5;             // Separación mínima: 5 mm
+const float radioEsfera = 1.0;         // r = 1 cm
+const float masa_kg = 0.05;         // m = 50 g
+const float gravedad = 981.0;        // 9.81 m/s^2 = 981 cm/s^2
+const float inclinacionMax = 15.0; // Límite ±15°
+const float tiempo = 5.0;      // Duración total del recorrido
 
 // Filtro EMA
-float alpha = 0.3;
+const float alphaEMA = 0.3;
 float filteredX = 0.0;
 float filteredY = 0.0;
 bool firstRead = true;
 
-// Arreglo para almacenar puntos registrados (máximo 30 puntos para cálculo de Spline)
-#define MAX_PUNTOS 30
+// Almacenamiento de puntos y coeficientes del Spline Cúbico Natural
+#define MAX_PUNTOS 32
 struct Coordenada {
   float x;
   float y;
@@ -44,11 +43,17 @@ struct Coordenada {
 Coordenada puntosRegistrados[MAX_PUNTOS];
 int totalPuntos = 0;
 
-// Variables de control de la animación y progreso temporal
-float progresoAnimacion = 0.0; // De 0.0 a 1.0 (inicio a fin)
-unsigned long tiempoUltimoFrame = 0;
+// Nodos de trayectoria final (incluye punto inicial de la esfera + puntos registrados)
+Coordenada nodosSpline[MAX_PUNTOS + 1];
+int nNodos = 0;
+float Mx[MAX_PUNTOS + 1]; // Segundas derivadas en X
+float My[MAX_PUNTOS + 1]; // Segundas derivadas en Y
+float hSegmento = 1.0;
 
-// Control de rebotes de botones
+bool bolaDetectada = false;
+Coordenada posInicialBola = {0.0, 0.0};
+
+unsigned long tiempoInicioAnim = 0;
 unsigned long ultimoDebounce1 = 0;
 unsigned long ultimoDebounce2 = 0;
 const unsigned long DEBOUNCE_DELAY = 200;
@@ -56,14 +61,11 @@ const unsigned long DEBOUNCE_DELAY = 200;
 void setup() {
   Serial.begin(115200);
   analogSetAttenuation(ADC_11db);
-
   pinMode(BTN_REGISTRO, INPUT_PULLUP);
   pinMode(BTN_ANIMACION, INPUT_PULLUP);
-
-  Serial.println("Inicializado. Sistema Virtual con Splines Cúbicos y Física de Esfera.");
+  Serial.println("SYSTEM: Listo. Presione Boton 1 para iniciar registro.");
 }
 
-// Función de lectura táctil directa de 4 hilos
 bool leerTactil(int &x, int &y) {
   pinMode(XP, OUTPUT); digitalWrite(XP, HIGH);
   pinMode(XM, OUTPUT); digitalWrite(XM, LOW);
@@ -83,7 +85,7 @@ bool leerTactil(int &x, int &y) {
   delayMicroseconds(500);
   int touchCheck = digitalRead(YP);
 
-  if (rawX < TOUCH_THRESHOLD || rawY < TOUCH_THRESHOLD || rawX > 4000 || rawY > 4000 || touchCheck == HIGH) {
+  if (rawX < umbral || rawY < umbral || rawX > 4000 || rawY > 4000 || touchCheck == HIGH) {
     return false;
   }
   x = rawX;
@@ -91,90 +93,142 @@ bool leerTactil(int &x, int &y) {
   return true;
 }
 
-// Validación de distancia mínima de 5 mm (0.5 cm)
 bool validarDistanciaMinima(float nuevoX, float nuevoY) {
   for (int i = 0; i < totalPuntos; i++) {
     float dx = puntosRegistrados[i].x - nuevoX;
     float dy = puntosRegistrados[i].y - nuevoY;
-    float distancia = sqrt(dx * dx + dy * dy);
-    if (distancia < MIN_DIST_CM) { 
-      return false; 
-    }
+    if (sqrt(dx * dx + dy * dy) < sepaMin) return false;
   }
   return true;
 }
 
-// EVALUACIÓN DE TRAYECTORIA CON SPLINE CÚBICO NATURAL (Interpolación paramétrica)
-void evaluarSplineNatural(float t, float &outX, float &outY) {
-  if (totalPuntos < 2) {
-    outX = 0.0; outY = 0.0;
-    return;
+//Splin Cubico por Sistema Tridiagonal
+void calcularSplineCubicoNatural() {
+  nNodos = 0;
+  // Si la bola se apoyó lejos del primer punto (> 5 mm), añadirla como nodo inicial
+  if (bolaDetectada) {
+    float distInicio = hypot(posInicialBola.x - puntosRegistrados[0].x, posInicialBola.y - puntosRegistrados[0].y);
+    if (distInicio >= sepaMin) {
+      nodosSpline[nNodos++] = posInicialBola;
+    }
   }
-  
-  // Mapear 't' (0.0 a 1.0) al segmento correspondiente de los puntos registrados
-  float scaledT = t * (totalPuntos - 1);
-  int idx = (int)scaledT;
-  if (idx >= totalPuntos - 1) idx = totalPuntos - 2;
-  float localT = scaledT - idx;
+  for (int i = 0; i < totalPuntos; i++) {
+    nodosSpline[nNodos++] = puntosRegistrados[i];
+  }
 
-  // Aproximación paramétrica cúbica suave entre el nodo idx y idx+1 
-  // (con lógica de enlace recto si el punto inicial difiere del primer tramo)
-  float x0 = puntosRegistrados[idx].x;
-  float y0 = puntosRegistrados[idx].y;
-  float x1 = puntosRegistrados[idx + 1].x;
-  float y1 = puntosRegistrados[idx + 1].y;
+  if (nNodos < 2) return;
 
-  // Interpola posición suavemente simulando la inercia de la masa de 50g
-  outX = x0 + (x1 - x0) * (3.0 * localT * localT - 2.0 * localT * localT * localT);
-  outY = y0 + (y1 - y0) * (3.0 * localT * localT - 2.0 * localT * localT * localT);
+  int n = nNodos - 1;
+  hSegmento = tiempo / (float)n; // Paso temporal uniforme en segundos
+
+  float alphaX[MAX_PUNTOS + 1], alphaY[MAX_PUNTOS + 1];
+  float l[MAX_PUNTOS + 1], mu[MAX_PUNTOS + 1], zX[MAX_PUNTOS + 1], zY[MAX_PUNTOS + 1];
+
+  for (int i = 1; i < n; i++) {
+    alphaX[i] = (3.0 / hSegmento) * (nodosSpline[i + 1].x - 2.0 * nodosSpline[i].x + nodosSpline[i - 1].x);
+    alphaY[i] = (3.0 / hSegmento) * (nodosSpline[i + 1].y - 2.0 * nodosSpline[i].y + nodosSpline[i - 1].y);
+  }
+
+  // Condiciones de frontera natural: M[0] = 0, M[n] = 0
+  l[0] = 1.0; mu[0] = 0.0; zX[0] = 0.0; zY[0] = 0.0;
+
+  for (int i = 1; i < n; i++) {
+    l[i] = 4.0 * hSegmento - hSegmento * mu[i - 1];
+    mu[i] = hSegmento / l[i];
+    zX[i] = (alphaX[i] - hSegmento * zX[i - 1]) / l[i];
+    zY[i] = (alphaY[i] - hSegmento * zY[i - 1]) / l[i];
+  }
+
+  l[n] = 1.0; zX[n] = 0.0; zY[n] = 0.0;
+  Mx[n] = 0.0; My[n] = 0.0;
+
+  // Sustitución hacia atrás (Algoritmo de Thomas)
+  for (int j = n - 1; j >= 0; j--) {
+    Mx[j] = zX[j] - mu[j] * Mx[j + 1];
+    My[j] = zY[j] - mu[j] * My[j + 1];
+  }
+}
+
+// Evalúa posición y aceleración en el tiempo real
+void evaluarSplineYDinamica(float tSeg, float &x, float &y, float &ax_cm_s2, float &ay_cm_s2) {
+  int n = nNodos - 1;
+  int i = (int)(tSeg / hSegmento);
+  if (i >= n) i = n - 1;
+  if (i < 0) i = 0;
+
+  float dt = tSeg - i * hSegmento;
+  float h = hSegmento;
+
+  // Coeficientes del polinomio cúbico P_i(dt)
+  float a_x = nodosSpline[i].x;
+  float b_x = (nodosSpline[i + 1].x - nodosSpline[i].x) / h - (h / 3.0) * (2.0 * Mx[i] + Mx[i + 1]);
+  float c_x = Mx[i];
+  float d_x = (Mx[i + 1] - Mx[i]) / (3.0 * h);
+
+  float a_y = nodosSpline[i].y;
+  float b_y = (nodosSpline[i + 1].y - nodosSpline[i].y) / h - (h / 3.0) * (2.0 * My[i] + My[i + 1]);
+  float c_y = My[i];
+  float d_y = (My[i + 1] - My[i]) / (3.0 * h);
+
+  // Posición S(t) acotada a los límites físicos del plato
+  x = constrain(a_x + b_x * dt + c_x * dt * dt + d_x * dt * dt * dt, -largoPlato / 2.0, largoPlato / 2.0);
+  y = constrain(a_y + b_y * dt + c_y * dt * dt + d_y * dt * dt * dt, -anchoPlato / 2.0, anchoPlato / 2.0);
+
+  // Segunda derivada S''(t) = aceleración lineal en cm/s^2
+  ax_cm_s2 = 2.0 * c_x + 6.0 * d_x * dt;
+  ay_cm_s2 = 2.0 * c_y + 6.0 * d_y * dt;
 }
 
 void loop() {
   unsigned long tiempoActual = millis();
 
-  // --- LECTURA DE PULSADOR 1 (Registro de Puntos y Nivelación) ---
+  //PULSADOR 1: Iniciar / Finalizar Registro
   if (digitalRead(BTN_REGISTRO) == LOW && (tiempoActual - ultimoDebounce1) > DEBOUNCE_DELAY) {
     ultimoDebounce1 = tiempoActual;
     if (estadoActual == ESPERANDO_INICIO || estadoActual == ANIMACION_FINALIZADA) {
       estadoActual = REGISTRANDO_PUNTOS;
       totalPuntos = 0;
+      bolaDetectada = false;
       Serial.println("CMD:INICIO_REGISTRO");
-      Serial.println("Modo Registro Activo. Toque la superficie (Separación mínima: 5 mm).");
     } else if (estadoActual == REGISTRANDO_PUNTOS) {
-      estadoActual = ESPERANDO_BOLA;
-      Serial.println("CMD:FIN_REGISTRO");
-      Serial.printf("Total de puntos únicos registrados para Spline: %d\n", totalPuntos);
-      Serial.println("Esperando a que la esfera (r=1cm, m=50g) se apoye en la posición inicial...");
+      if (totalPuntos >= 2) {
+        estadoActual = ESPERANDO_BOLA;
+        firstRead = true;
+        Serial.println("CMD:FIN_REGISTRO");
+        Serial.printf("Puntos registrados: %d. Apoye la esfera en su posicion inicial...\n", totalPuntos);
+      } else {
+        Serial.println("ERROR: Registre al menos 2 puntos antes de finalizar.");
+      }
     }
   }
 
-  // --- LECTURA DE PULSADOR 2 (Iniciar Animación Única) ---
+  //PULSADOR 2: Iniciar Animación Única
   if (digitalRead(BTN_ANIMACION) == LOW && (tiempoActual - ultimoDebounce2) > DEBOUNCE_DELAY) {
     ultimoDebounce2 = tiempoActual;
     if ((estadoActual == ESPERANDO_BOLA || estadoActual == ANIMACION_FINALIZADA) && totalPuntos >= 2) {
+      calcularSplineCubicoNatural();
       estadoActual = ANIMACION_EN_CURSO;
-      progresoAnimacion = 0.0;
-      tiempoUltimoFrame = millis();
+      tiempoInicioAnim = millis();
       Serial.println("CMD:INICIO_ANIMACION_UNICA");
     }
   }
 
-  // --- MÁQUINA DE ESTADOS PRINCIPAL ---
+  //Máquina de Estados
   if (estadoActual == REGISTRANDO_PUNTOS) {
     int xCoord, yCoord;
     if (leerTactil(xCoord, yCoord)) {
-      float cmX = map(xCoord, 150, 3730, -PLATE_WIDTH_CM / 2.0, PLATE_WIDTH_CM / 2.0);
-      float cmY = map(yCoord, 460, 3440, -PLATE_HEIGHT_CM / 2.0, PLATE_HEIGHT_CM / 2.0);
+      float cmX = map(xCoord, 150, 3730, -largoPlato / 2.0, largoPlato / 2.0);
+      float cmY = map(yCoord, 460, 3440, -anchoPlato / 2.0, anchoPlato / 2.0);
 
       if (firstRead) { filteredX = cmX; filteredY = cmY; firstRead = false; }
-      else { filteredX = alpha * cmX + (1.0 - alpha) * filteredX; filteredY = alpha * cmY + (1.0 - alpha) * filteredY; }
+      else { filteredX = alphaEMA * cmX + (1.0 - alphaEMA) * filteredX; filteredY = alphaEMA * cmY + (1.0 - alphaEMA) * filteredY; }
 
       if (totalPuntos < MAX_PUNTOS && validarDistanciaMinima(filteredX, filteredY)) {
         puntosRegistrados[totalPuntos].x = filteredX;
         puntosRegistrados[totalPuntos].y = filteredY;
         totalPuntos++;
-        Serial.printf("PUNTO_REGISTRADO: [%.2f cm, %.2f cm] (Total: %d)\n", filteredX, filteredY, totalPuntos);
-        delay(300);
+        Serial.printf("PUNTO:%d,%.2f,%.2f\n", totalPuntos, filteredX, filteredY);
+        delay(250);
       }
     } else {
       firstRead = true;
@@ -183,38 +237,54 @@ void loop() {
   else if (estadoActual == ESPERANDO_BOLA) {
     int xCoord, yCoord;
     if (leerTactil(xCoord, yCoord)) {
-      // Detección de contacto estable de la esfera de 50g en el origen/inicio
+      float cmX = map(xCoord, 150, 3730, -largoPlato / 2.0, largoPlato / 2.0);
+      float cmY = map(yCoord, 460, 3440, -anchoPlato / 2.0, anchoPlato / 2.0);
+
+      if (firstRead) { filteredX = cmX; filteredY = cmY; firstRead = false; }
+      else { filteredX = alphaEMA * cmX + (1.0 - alphaEMA) * filteredX; filteredY = alphaEMA * cmY + (1.0 - alphaEMA) * filteredY; }
+
+      posInicialBola.x = filteredX;
+      posInicialBola.y = filteredY;
+      if (!bolaDetectada) {
+        bolaDetectada = true;
+        Serial.printf("BOLA_INICIAL:%.2f,%.2f\n", posInicialBola.x, posInicialBola.y);
+      }
     }
   }
   else if (estadoActual == ANIMACION_EN_CURSO) {
-    // Control de velocidad de la animación basado en la masa de 50g y gravedad (9.8m/s^2)
-    unsigned long ahora = millis();
-    float dt = (ahora - tiempoUltimoFrame) / 1000.0;
-    tiempoUltimoFrame = ahora;
+    float tSeg = (millis() - tiempoInicioAnim) / 1000.0;
+    bool terminado = false;
 
-    // Incrementar progreso (duración total de la animación: ~5 segundos)
-    progresoAnimacion += dt / 5.0; 
-
-    if (progresoAnimacion >= 1.0) {
-      progresoAnimacion = 1.0;
-      estadoActual = ANIMACION_FINALIZADA;
-      Serial.println("CMD:ANIMACION_COMPLETADA_Y_CONGELADA");
+    if (tSeg >= tiempo) {
+      tSeg = tiempo;
+      terminado = true;
     }
 
-    float esferaX, esferaY;
-    evaluarSplineNatural(progresoAnimacion, esferaX, esferaY);
+    float x, y, ax_lin, ay_lin;
+    evaluarSplineYDinamica(tSeg, x, y, ax_lin, ay_lin);
 
-    // Cálculo de ángulos de inclinación de los ejes (limitados estrictamente a ±15°)
-    // Derivada estimada para la inclinación proporcional a la posición sobre la gravedad
-    float anguloEjeX = 90.0 + constrain(esferaX * (MAX_INCLINACION_GRADOS / (PLATE_WIDTH_CM / 2.0)), -MAX_INCLINACION_GRADOS, MAX_INCLINACION_GRADOS);
-    float anguloEjeY = 90.0 + constrain(esferaY * (MAX_INCLINACION_GRADOS / (PLATE_HEIGHT_CM / 2.0)), -MAX_INCLINACION_GRADOS, MAX_INCLINACION_GRADOS);
+    // Modelo dinámico: d2x/dt2 = -(5/7)*g*sin(alpha) => alpha = -asin((7/5)*ax / g)
+    // Con base en 0°, signo positivo/negativo según dirección de inclinación necesaria
+    float sinAlpha = constrain(-(7.0 / 5.0) * (ax_lin / gravedad), -0.2588, 0.2588); // sin(15°) = 0.2588
+    float sinBeta  = constrain(-(7.0 / 5.0) * (ay_lin / gravedad), -0.2588, 0.2588);
 
-    // Transmisión de datos por COM4 en formato CSV limpio
-    Serial.printf("ANIM:%.2f,%.2f,%.2f,%.2f\n", esferaX, esferaY, anguloEjeX, anguloEjeY);
+    float anguloX_deg = degrees(asin(sinAlpha));
+    float anguloY_deg = degrees(asin(sinBeta));
 
-    delay(20); // 50 Hz
-  }
-  else if (estadoActual == ANIMACION_FINALIZADA) {
-    // Mantener la posición final fija y congelada hasta nueva orden de botones
+    // En reposo final los ángulos vuelven a 0° (nivelado)
+    if (terminado) {
+      anguloX_deg = 0.0;
+      anguloY_deg = 0.0;
+    }
+
+    // Tiempo, Coordenadas y Ángulos en monitor Serial
+    Serial.printf("ANIM:%.3f,%.2f,%.2f,%.2f,%.2f\n", tSeg, x, y, anguloX_deg, anguloY_deg);
+
+    if (terminado) {
+      estadoActual = ANIMACION_FINALIZADA;
+      Serial.println("ANIMACION COMPLETA");
+    }
+
+    delay(20);
   }
 }
